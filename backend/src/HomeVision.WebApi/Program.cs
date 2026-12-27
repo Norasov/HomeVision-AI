@@ -51,6 +51,8 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors(WebApiRegistration.FrontendPolicy);
 app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

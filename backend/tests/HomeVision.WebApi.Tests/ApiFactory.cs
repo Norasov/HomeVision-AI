@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using HomeVision.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -17,12 +20,21 @@ public class ApiFactory : WebApplicationFactory<Program>
 {
     public const string AllowedOrigin = "https://frontend.test";
 
+    public const string JwtKey = "test-only-signing-key-0123456789-abcdef";
+    public const string AdminEmail = "admin@homevision.test";
+    public const string UserPassword = "test-password-1";
+
     public LogCollector Logs { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Cors:Origins:0", AllowedOrigin);
         builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=unused");
+        builder.UseSetting("Database:MigrateOnStartup", "false");    // в User Secrets разработчика может стоять true
+        builder.UseSetting("Jwt:Key", JwtKey);
+        builder.UseSetting("Admin:Email", AdminEmail);
+        builder.UseSetting("Admin:Password", UserPassword);
+        builder.UseSetting("RateLimits:LoginPerMinute", "1000");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
@@ -36,10 +48,32 @@ public class ApiFactory : WebApplicationFactory<Program>
 
     protected override IHost CreateHost(IHostBuilder builder)
     {
-        var host = base.CreateHost(builder);
-        using var scope = host.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+        var host = builder.Build();
+        using (var scope = host.Services.CreateScope())
+            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+        host.Start();    // после создания базы: при запуске в неё добавляются роли
         return host;
+    }
+
+    public static string CreateEmail() => $"user-{Guid.NewGuid():N}@homevision.test";
+
+    /// <summary>Регистрирует нового пользователя и возвращает клиент с его токеном.</summary>
+    public async Task<HttpClient> CreateUserClientAsync(string? email = null)
+    {
+        email ??= CreateEmail();
+        var response = await CreateClient().PostAsJsonAsync(
+            "/api/v1/auth/register", new { email, password = UserPassword, fullName = "Тестовый пользователь" });
+        await JsonAssert.GenericResponseAsync(response, HttpStatusCode.Created);
+        return await LoginAsync(email);
+    }
+
+    public async Task<HttpClient> LoginAsync(string email)
+    {
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email, password = UserPassword });
+        var body = await JsonAssert.GenericResponseAsync(response, HttpStatusCode.OK);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body["data"]!["token"]!.GetValue<string>());
+        return client;
     }
 }
 

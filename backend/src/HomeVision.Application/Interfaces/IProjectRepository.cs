@@ -1,4 +1,5 @@
 using HomeVision.Application.DTOs;
+using HomeVision.Application.Responses;
 using HomeVision.Domain.Entities;
 
 namespace HomeVision.Application.Interfaces;
@@ -14,7 +15,9 @@ public interface IProjectRepository
 
     Task<ProjectVersion?> FindVersionAsync(Guid projectId, int number, CancellationToken cancellationToken);
 
-    Task<List<ProjectVersionListItemDto>> GetVersionsAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<PagedResponse<List<ProjectListItemDto>>> GetPageAsync(string ownerId, ProjectQuery query, CancellationToken cancellationToken);
+
+    Task<PagedResponse<List<ProjectVersionListItemDto>>> GetVersionsAsync(Guid projectId, PageQuery page, CancellationToken cancellationToken);
 
     /// <summary>Возвращает false, если проект успел изменить кто-то другой (Б-18).</summary>
     Task<bool> TrySaveAsync(CancellationToken cancellationToken);

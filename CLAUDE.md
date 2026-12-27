@@ -5,7 +5,7 @@
 
 ## Текущий этап
 
-**Этапы 1 (геометрия), 2 (каркас API), 3 (база и Docker) и 4 (квартира) готовы: ПТ-01 — ПТ-16 проходят.** Этап 5 начинать только по команде автора.
+**Этапы 1 (геометрия), 2 (каркас API), 3 (база и Docker), 4 (квартира) и 5 (пользователи) готовы: ПТ-01 — ПТ-22 проходят.** Этап 6 начинать только по команде автора.
 Этапы и критерии готовности — раздел 13 ТЗ. Следующий этап не начинать, пока не прошли тесты предыдущего.
 
 ## Команды
@@ -24,7 +24,7 @@ dotnet ef migrations add ИмяМиграции --project src/HomeVision.Infrast
 
 ### Запуск
 
-Скопировать `.env.example` в `.env`, задать `POSTGRES_PASSWORD`, затем:
+Скопировать `.env.example` в `.env`, задать `POSTGRES_PASSWORD`, `JWT_KEY` (не короче 32 байт), `ADMIN_EMAIL` и `ADMIN_PASSWORD`, затем:
 
 ```powershell
 docker compose up --build
@@ -37,6 +37,9 @@ Swagger: http://localhost:5000/swagger. Миграции применяются 
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=55432;Database=homevision;Username=homevision;Password=ПАРОЛЬ" --project src/HomeVision.WebApi
 dotnet user-secrets set "Database:MigrateOnStartup" "true" --project src/HomeVision.WebApi
+dotnet user-secrets set "Jwt:Key" "СЛУЧАЙНАЯ_СТРОКА_НЕ_КОРОЧЕ_32_БАЙТ" --project src/HomeVision.WebApi
+dotnet user-secrets set "Admin:Email" "ПОЧТА" --project src/HomeVision.WebApi
+dotnet user-secrets set "Admin:Password" "ПАРОЛЬ" --project src/HomeVision.WebApi
 dotnet run --project src/HomeVision.WebApi --launch-profile http
 ```
 
@@ -57,15 +60,16 @@ backend/
 │  │  ├─ Rules/      проверки П-01 — П-06, каждая — свой класс IPlanRule
 │  │  └─ Geometry/   пересечение стен, поиск областей, контуры и площади
 │  ├─ HomeVision.Application/     DTOs, Responses, Interfaces, Mapping, Services, AddApplication()
+│  │  ├─ Security/    имена ролей и claim
 │  │  └─ Generation/  анкета, противоречия, шаблоны, построение плана, отбор вариантов
 │  ├─ HomeVision.Infrastructure/
-│  │  ├─ Data/          AppDbContext, Configurations, Migrations, PlanSerializer, JsonColumnConverter
+│  │  ├─ Data/          AppDbContext, Configurations, Migrations, PlanSerializer, JsonColumnConverter, QueryExtensions (страницы)
 │  │  ├─ Repositories/
-│  │  └─ Identity/      AppUser
+│  │  └─ Identity/      AppUser, AuthService, UserAdminService, JwtTokenService, StartupSeedService
 │  └─ HomeVision.WebApi/
 │     ├─ Controllers/  ApiControllerBase и контроллеры по версиям (V1)
 │     ├─ Middleware/   журнал запросов и обработка ошибок
-│     ├─ Extensions/   AddWebApi(): CORS, лимиты, версии, Swagger, формат ошибок
+│     ├─ Extensions/   AddWebApi(): CORS, JWT, лимиты, версии, Swagger, формат ошибок
 │     └─ Program.cs    порядок конвейера из раздела 5.5 ТЗ
 └─ tests/   Domain.Tests, Application.Tests, Infrastructure.Tests, WebApi.Tests
 ```
@@ -120,8 +124,20 @@ backend/
 - При изменении шаблонов увеличить `TemplateLayoutStrategy.TemplatesVersion`, при изменении перебора — `PlanGenerator.Version`.
 - Удаление проекта не требует `revision`.
 
+Добавлено при разработке этапа 5:
+
+- Подтверждение автора хранится как claim `IsVerified` в таблице Identity, отдельного столбца нет.
+- Первый администратор задаётся в `Admin:Email` и `Admin:Password`. Без них приложение работает, но пишет предупреждение. Существующий пользователь с этой почтой администратором сам не становится.
+- Занятая почта при регистрации — 400. Попытка убрать последнего администратора — тоже 400.
+- `claim` увеличивает `revision`, поэтому из двух одновременных запросов проходит один.
+- `PUT /auth/me/profile` без `displayName` не меняет профиль автора.
+- Чужой запуск нельзя ни прочитать, ни сохранить в проект: ответ 404. Роль `Admin` не открывает чужие проекты.
+- На открытых методах неверный или просроченный токен не даёт 401: запрос считается гостевым.
+- Лимит входа — 5 в минуту с адреса (`RateLimits:LoginPerMinute`), поэтому шестая попытка за ту же минуту получает 429, а не 401. В тестах лимит поднят.
+- `Microsoft.Bcl.Cryptography` указан явно только ради версии без уязвимости.
+
 ## Отложено
 
-- Этап 5: `PUT /room-types/{id}` вместе с кэшем справочника, `UseAuthentication`, `UseAuthorization`, ответы 401 и 403, `PagedResponse`, проверка автора у `GET /runs/{id}`, владелец проекта вместо ключа, `claim`.
 - Этап 6: поля анкеты для дома, `floor` у комнаты и проверка этажа в П-02, П-07 — П-09, лестницы в `RoomAccess`, поля `site` и `stairs` в `PlanDto` (в примере из раздела 5.8 они есть).
-- Этап 7: таблица `DataProtectionKeys`. Этап 8: Redis в Compose. Переменные JWT и Gemini добавляются в Compose вместе со своими этапами.
+- Этап 7: сброс пароля вместе с `AddDefaultTokenProviders` и лимитом `Login`, таблица `DataProtectionKeys`, `GET /admin/reports`, переменная Gemini в Compose.
+- Этап 8: Redis в Compose, политика `VerifiedAuthor`. Этап 9: вход через Google.

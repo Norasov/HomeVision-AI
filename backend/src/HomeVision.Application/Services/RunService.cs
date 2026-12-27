@@ -13,9 +13,9 @@ namespace HomeVision.Application.Services;
 
 public interface IRunService
 {
-    Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, CancellationToken cancellationToken);
+    Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, string? userId, CancellationToken cancellationToken);
 
-    Task<GenericResponse<GenerationRunDto>> GetAsync(Guid id, CancellationToken cancellationToken);
+    Task<GenericResponse<GenerationRunDto>> GetAsync(Guid id, string? userId, CancellationToken cancellationToken);
 }
 
 /// <summary>Проверяет анкету, запускает генератор и сохраняет результат.</summary>
@@ -23,7 +23,7 @@ public class RunService(
     IGenerationRunRepository runs, IRoomTypeRepository roomTypes, IPlanGenerator generator,
     IMapper mapper, ILogger<RunService> logger) : IRunService
 {
-    public async Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, CancellationToken cancellationToken)
+    public async Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, string? userId, CancellationToken cancellationToken)
     {
         if (dto.Mode == PlanMode.House)
             return GenericResponse<GenerationRunDto>.Fail(501, "Генератор домов ещё не готов.");
@@ -44,6 +44,7 @@ public class RunService(
         var result = generator.Generate(brief, seed, cancellationToken);
         var run = new GenerationRun
         {
+            UserId = userId,
             Brief = brief,
             Settings = generator.Settings,
             Seed = seed,
@@ -66,8 +67,8 @@ public class RunService(
         return ToResponse(run);
     }
 
-    public async Task<GenericResponse<GenerationRunDto>> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        await runs.FindAsync(id, cancellationToken) is { } run
+    public async Task<GenericResponse<GenerationRunDto>> GetAsync(Guid id, string? userId, CancellationToken cancellationToken) =>
+        await runs.FindAsync(id, cancellationToken) is { } run && run.IsVisibleTo(userId)
             ? ToResponse(run)
             : GenericResponse<GenerationRunDto>.Fail(404, "Запуск не найден.");
 

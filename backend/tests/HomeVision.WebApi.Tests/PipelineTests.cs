@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
 
 namespace HomeVision.WebApi.Tests;
@@ -162,19 +161,23 @@ public class PipelineTests
 
     // Б-26
     [Theory]
-    [InlineData("ConnectionStrings:DefaultConnection", "Host=unused", "Cors:Origins")]
-    [InlineData("Cors:Origins:0", ApiFactory.AllowedOrigin, "ConnectionStrings:DefaultConnection")]
-    public void Start_WithoutRequiredSetting_FailsAndNamesIt(string givenKey, string givenValue, string missingKey)
+    [InlineData("Cors:Origins:0", null, "Cors:Origins")]
+    [InlineData("ConnectionStrings:DefaultConnection", null, "ConnectionStrings:DefaultConnection")]
+    [InlineData("Jwt:Key", null, "Jwt:Key")]
+    [InlineData("Jwt:Key", "31-bytes-is-one-less-than-neede", "Jwt:Key")]
+    [InlineData("Admin:Password", null, "Admin:Password")]
+    [InlineData("Admin:Password", "short", "Admin:Password")]
+    public void Start_InvalidRequiredSetting_FailsAndNamesIt(string key, string? value, string expected)
     {
         // Arrange
-        using var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting(givenKey, givenValue));
+        using var factory = new ApiFactory();
+        using var configured = factory.WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting(key, value));
 
         // Act
-        var exception = Record.Exception(() => factory.CreateClient());
+        var exception = Record.Exception(() => configured.CreateClient());
 
         // Assert
-        Assert.Contains(missingKey, exception?.Message);
+        Assert.Contains(expected, exception?.Message);
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string path, string origin)

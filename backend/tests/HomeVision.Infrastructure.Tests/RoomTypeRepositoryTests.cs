@@ -2,6 +2,7 @@ using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Data;
 using HomeVision.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace HomeVision.Infrastructure.Tests;
 
@@ -28,7 +29,7 @@ public class RoomTypeRepositoryTests
         await using var context = await CreateSeededContextAsync();
 
         // Act
-        var types = await new RoomTypeRepository(context).GetAllAsync(CancellationToken.None);
+        var types = await new RoomTypeRepository(context, new MemoryCache(new MemoryCacheOptions())).GetAllAsync(CancellationToken.None);
 
         // Assert
         var type = Assert.Single(types, t => t.Code == code);
@@ -44,7 +45,7 @@ public class RoomTypeRepositoryTests
         await using var context = await CreateSeededContextAsync();
 
         // Act
-        var types = await new RoomTypeRepository(context).GetAllAsync(CancellationToken.None);
+        var types = await new RoomTypeRepository(context, new MemoryCache(new MemoryCacheOptions())).GetAllAsync(CancellationToken.None);
 
         // Assert
         Assert.Equal(12, types.Count);
@@ -60,7 +61,7 @@ public class RoomTypeRepositoryTests
         var usedCodes = ControlApartment.Create().Floors[0].Rooms.Select(r => r.Type);
 
         // Act
-        var types = await new RoomTypeRepository(context).GetAllAsync(CancellationToken.None);
+        var types = await new RoomTypeRepository(context, new MemoryCache(new MemoryCacheOptions())).GetAllAsync(CancellationToken.None);
 
         // Assert
         Assert.Subset(types.Select(t => t.Code).ToHashSet(), usedCodes.ToHashSet());

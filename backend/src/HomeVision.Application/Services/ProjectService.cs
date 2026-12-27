@@ -9,36 +9,44 @@ namespace HomeVision.Application.Services;
 
 public interface IProjectService
 {
-    Task<GenericResponse<CreatedProjectDto>> CreateAsync(CreateProjectDto dto, CancellationToken cancellationToken);
+    Task<GenericResponse<CreatedProjectDto>> CreateAsync(CreateProjectDto dto, string? userId, CancellationToken cancellationToken);
 
-    Task<GenericResponse<ProjectDto>> GetAsync(Guid id, string? draftKey, CancellationToken cancellationToken);
+    /// <summary>Мои проекты, недавно изменённые сверху.</summary>
+    Task<GenericResponse<List<ProjectListItemDto>>> GetMineAsync(string userId, ProjectQuery query, CancellationToken cancellationToken);
 
-    Task<GenericResponse<ProjectDto>> UpdateAsync(Guid id, string? draftKey, UpdateProjectDto dto, CancellationToken cancellationToken);
+    /// <summary>Забирает черновик гостя в кабинет, ключ после этого не действует (Б-17).</summary>
+    Task<GenericResponse<ProjectDto>> ClaimAsync(Guid id, string userId, string? draftKey, CancellationToken cancellationToken);
 
-    Task<GenericResponse<Guid>> DeleteAsync(Guid id, string? draftKey, CancellationToken cancellationToken);
+    Task<GenericResponse<ProjectDto>> GetAsync(Guid id, ProjectAccess access, CancellationToken cancellationToken);
 
-    Task<GenericResponse<List<ProjectVersionListItemDto>>> GetVersionsAsync(Guid id, string? draftKey, CancellationToken cancellationToken);
+    Task<GenericResponse<ProjectDto>> UpdateAsync(Guid id, ProjectAccess access, UpdateProjectDto dto, CancellationToken cancellationToken);
 
-    Task<GenericResponse<ProjectVersionDto>> GetVersionAsync(Guid id, int number, string? draftKey, CancellationToken cancellationToken);
+    Task<GenericResponse<Guid>> DeleteAsync(Guid id, ProjectAccess access, CancellationToken cancellationToken);
 
-    Task<GenericResponse<ProjectDto>> AddVersionAsync(Guid id, string? draftKey, AddProjectVersionDto dto, CancellationToken cancellationToken);
+    Task<GenericResponse<List<ProjectVersionListItemDto>>> GetVersionsAsync(
+        Guid id, ProjectAccess access, PageQuery page, CancellationToken cancellationToken);
+
+    Task<GenericResponse<ProjectVersionDto>> GetVersionAsync(Guid id, int number, ProjectAccess access, CancellationToken cancellationToken);
+
+    Task<GenericResponse<ProjectDto>> AddVersionAsync(Guid id, ProjectAccess access, AddProjectVersionDto dto, CancellationToken cancellationToken);
 }
 
-/// <summary>Проекты гостя: доступ по ключу черновика, версии и защита от одновременных правок.</summary>
+/// <summary>Проекты гостя и пользователя: доступ, версии, перенос черновика и защита от одновременных правок.</summary>
 public class ProjectService(
     IProjectRepository projects, IGenerationRunRepository runs, IMapper mapper, ILogger<ProjectService> logger) : IProjectService
 {
-    public async Task<GenericResponse<CreatedProjectDto>> CreateAsync(CreateProjectDto dto, CancellationToken cancellationToken)
+    public async Task<GenericResponse<CreatedProjectDto>> CreateAsync(CreateProjectDto dto, string? userId, CancellationToken cancellationToken)
     {
-        var (version, code, error) = await CreateVersionAsync(dto.RunId!.Value, dto.VariantNumber!.Value, number: 1, cancellationToken);
+        var (version, code, error) = await CreateVersionAsync(dto.RunId!.Value, dto.VariantNumber!.Value, number: 1, userId, cancellationToken);
         if (version is null)
             return GenericResponse<CreatedProjectDto>.Fail(code, error);
 
-        var draftKey = DraftKey.Create();
+        var draftKey = userId is null ? DraftKey.Create() : null;    // владельцу ключ не нужен
         var now = DateTime.UtcNow;
         var project = new Project
         {
-            DraftKeyHash = DraftKey.GetHash(draftKey),
+            OwnerId = userId,
+            DraftKeyHash = draftKey is null ? null : DraftKey.GetHash(draftKey),
             Title = dto.Title!.Trim(),
             Mode = version.Plan.Mode,
             CurrentVersionNumber = version.Number,
@@ -55,15 +63,33 @@ public class ProjectService(
             new CreatedProjectDto { Id = project.Id, Revision = project.Revision, DraftKey = draftKey }, code: 201);
     }
 
-    public async Task<GenericResponse<ProjectDto>> GetAsync(Guid id, string? draftKey, CancellationToken cancellationToken) =>
-        await FindProjectAsync(id, draftKey, cancellationToken) is { } project
+    public async Task<GenericResponse<ProjectDto>> GetAsync(Guid id, ProjectAccess access, CancellationToken cancellationToken) =>
+        await FindProjectAsync(id, access, cancellationToken) is { } project
             ? GenericResponse<ProjectDto>.Ok(await ToDtoAsync(project, cancellationToken))
             : NotFound<ProjectDto>();
 
-    public async Task<GenericResponse<ProjectDto>> UpdateAsync(
-        Guid id, string? draftKey, UpdateProjectDto dto, CancellationToken cancellationToken)
+    public async Task<GenericResponse<List<ProjectListItemDto>>> GetMineAsync(
+        string userId, ProjectQuery query, CancellationToken cancellationToken) =>
+        await projects.GetPageAsync(userId, query, cancellationToken);
+
+    public async Task<GenericResponse<ProjectDto>> ClaimAsync(
+        Guid id, string userId, string? draftKey, CancellationToken cancellationToken)
     {
-        var project = await FindProjectAsync(id, draftKey, cancellationToken);
+        // Без UserId подходит только ключ, поэтому свой или чужой готовый проект второй раз не забрать
+        var project = await FindProjectAsync(id, new ProjectAccess(UserId: null, draftKey), cancellationToken);
+        if (project is null)
+            return NotFound<ProjectDto>();
+
+        // Одно сохранение — одна транзакция. Из двух одновременных claim второй остановит Revision
+        project.OwnerId = userId;
+        project.DraftKeyHash = null;
+        return await SaveChangesAsync(project, code: 200, cancellationToken);
+    }
+
+    public async Task<GenericResponse<ProjectDto>> UpdateAsync(
+        Guid id, ProjectAccess access, UpdateProjectDto dto, CancellationToken cancellationToken)
+    {
+        var project = await FindProjectAsync(id, access, cancellationToken);
         if (project is null)
             return NotFound<ProjectDto>();
         if (project.Revision != dto.Revision)
@@ -73,9 +99,9 @@ public class ProjectService(
         return await SaveChangesAsync(project, code: 200, cancellationToken);
     }
 
-    public async Task<GenericResponse<Guid>> DeleteAsync(Guid id, string? draftKey, CancellationToken cancellationToken)
+    public async Task<GenericResponse<Guid>> DeleteAsync(Guid id, ProjectAccess access, CancellationToken cancellationToken)
     {
-        var project = await FindProjectAsync(id, draftKey, cancellationToken);
+        var project = await FindProjectAsync(id, access, cancellationToken);
         if (project is null)
             return NotFound<Guid>();
 
@@ -86,15 +112,15 @@ public class ProjectService(
     }
 
     public async Task<GenericResponse<List<ProjectVersionListItemDto>>> GetVersionsAsync(
-        Guid id, string? draftKey, CancellationToken cancellationToken) =>
-        await FindProjectAsync(id, draftKey, cancellationToken) is null
+        Guid id, ProjectAccess access, PageQuery page, CancellationToken cancellationToken) =>
+        await FindProjectAsync(id, access, cancellationToken) is null
             ? NotFound<List<ProjectVersionListItemDto>>()
-            : GenericResponse<List<ProjectVersionListItemDto>>.Ok(await projects.GetVersionsAsync(id, cancellationToken));
+            : await projects.GetVersionsAsync(id, page, cancellationToken);
 
     public async Task<GenericResponse<ProjectVersionDto>> GetVersionAsync(
-        Guid id, int number, string? draftKey, CancellationToken cancellationToken)
+        Guid id, int number, ProjectAccess access, CancellationToken cancellationToken)
     {
-        if (await FindProjectAsync(id, draftKey, cancellationToken) is null)
+        if (await FindProjectAsync(id, access, cancellationToken) is null)
             return NotFound<ProjectVersionDto>();
 
         return await projects.FindVersionAsync(id, number, cancellationToken) is { } version
@@ -103,16 +129,16 @@ public class ProjectService(
     }
 
     public async Task<GenericResponse<ProjectDto>> AddVersionAsync(
-        Guid id, string? draftKey, AddProjectVersionDto dto, CancellationToken cancellationToken)
+        Guid id, ProjectAccess access, AddProjectVersionDto dto, CancellationToken cancellationToken)
     {
-        var project = await FindProjectAsync(id, draftKey, cancellationToken);
+        var project = await FindProjectAsync(id, access, cancellationToken);
         if (project is null)
             return NotFound<ProjectDto>();
         if (project.Revision != dto.Revision)
             return Outdated();
 
         var (version, code, error) = await CreateVersionAsync(
-            dto.RunId!.Value, dto.VariantNumber!.Value, project.CurrentVersionNumber + 1, cancellationToken);
+            dto.RunId!.Value, dto.VariantNumber!.Value, project.CurrentVersionNumber + 1, access.UserId, cancellationToken);
         if (version is null)
             return GenericResponse<ProjectDto>.Fail(code, error);
 
@@ -122,11 +148,20 @@ public class ProjectService(
         return await SaveChangesAsync(project, code: 201, cancellationToken);
     }
 
-    /// <summary>Неверный ключ и несуществующий проект дают одинаковый ответ, чтобы не раскрывать, что проект есть.</summary>
-    private async Task<Project?> FindProjectAsync(Guid id, string? draftKey, CancellationToken cancellationToken)
+    /// <summary>
+    /// Проект с владельцем открывает только владелец (Б-13), черновик — только ключ.
+    /// Отказ не отличается от несуществующего проекта, чтобы не раскрывать, что проект есть.
+    /// </summary>
+    private async Task<Project?> FindProjectAsync(Guid id, ProjectAccess access, CancellationToken cancellationToken)
     {
         var project = await projects.FindAsync(id, cancellationToken);
-        if (project is null || DraftKey.Matches(draftKey, project.DraftKeyHash))
+        if (project is null)
+            return null;
+
+        var isAllowed = project.OwnerId is null
+            ? DraftKey.Matches(access.DraftKey, project.DraftKeyHash)
+            : project.OwnerId == access.UserId;
+        if (isAllowed)
             return project;
 
         logger.LogWarning("Access to project {ProjectId} denied", id);
@@ -135,10 +170,10 @@ public class ProjectService(
 
     /// <summary>Копирует анкету и план из запуска: после удаления запуска версия не изменится (ПТ-16).</summary>
     private async Task<(ProjectVersion? Version, int Code, string Error)> CreateVersionAsync(
-        Guid runId, int variantNumber, int number, CancellationToken cancellationToken)
+        Guid runId, int variantNumber, int number, string? userId, CancellationToken cancellationToken)
     {
         var run = await runs.FindAsync(runId, cancellationToken);
-        if (run is null)
+        if (run is null || !run.IsVisibleTo(userId))
             return (null, 404, "Запуск не найден.");
         if (variantNumber < 1 || variantNumber > run.Variants.Count)
             return (null, 400, $"В запуске нет варианта {variantNumber}.");

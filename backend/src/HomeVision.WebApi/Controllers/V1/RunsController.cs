@@ -15,10 +15,10 @@ public class RunsController(IRunService runService) : ApiControllerBase
     [HttpPost]
     [EnableRateLimiting(WebApiRegistration.GenerationPolicy)]
     public async Task<ActionResult<GenericResponse<GenerationRunDto>>> Create(BriefDto brief, CancellationToken cancellationToken) =>
-        ToResponse(await runService.CreateAsync(brief, cancellationToken));
+        ToResponse(await runService.CreateAsync(brief, UserId, cancellationToken));
 
-    /// <summary>Результат сохранённого запуска.</summary>
+    /// <summary>Результат запуска. Запуск вошедшего пользователя виден только ему.</summary>
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<GenericResponse<GenerationRunDto>>> GetById(Guid id, CancellationToken cancellationToken) =>
-        ToResponse(await runService.GetAsync(id, cancellationToken));
+        ToResponse(await runService.GetAsync(id, UserId, cancellationToken));
 }

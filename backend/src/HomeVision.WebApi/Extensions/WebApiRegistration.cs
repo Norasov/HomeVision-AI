@@ -4,9 +4,13 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Asp.Versioning;
 using HomeVision.Application.Responses;
+using HomeVision.Infrastructure.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 
 namespace HomeVision.WebApi.Extensions;
 
@@ -16,6 +20,7 @@ public static class WebApiRegistration
     public const string FrontendPolicy = "Frontend";
     public const string PublicReadPolicy = "PublicRead";
     public const string GenerationPolicy = "Generation";
+    public const string LoginPolicy = "Login";
 
     public static IServiceCollection AddWebApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -23,6 +28,7 @@ public static class WebApiRegistration
         services.AddCorsPolicies(configuration);
         services.AddRequestLimits(configuration);
         services.AddTrustedProxies(configuration);
+        services.AddJwtAuthentication();
 
         services.AddApiVersioning(options =>
             {
@@ -37,7 +43,20 @@ public static class WebApiRegistration
                 options.SubstituteApiVersionInUrl = true;
             });
 
-        services.AddSwaggerGen();
+        services.AddSwaggerGen(options =>
+        {
+            // Кнопка Authorize: в неё вставляют токен из ответа /auth/login
+            options.AddSecurityDefinition("bearer", new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT"
+            });
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("bearer", document)] = []
+            });
+        });
         services.ConfigureOptions<ConfigureSwaggerOptions>();
         return services;
     }
@@ -51,6 +70,8 @@ public static class WebApiRegistration
                 options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
                 options.ModelBindingMessageProvider.SetMissingRequestBodyRequiredValueAccessor(
                     () => "Тело запроса пустое.");
+                options.ModelBindingMessageProvider.SetAttemptedValueIsInvalidAccessor(
+                    (_, field) => $"Поле {field}: неверное значение.");
             })
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
                 new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)))
@@ -73,7 +94,7 @@ public static class WebApiRegistration
     private static void AddCorsPolicies(this IServiceCollection services, IConfiguration configuration)
     {
         var origins = configuration.GetSection("Cors:Origins").Get<string[]>();
-        if (origins is null or [])
+        if (origins is null or [] || origins.Any(string.IsNullOrWhiteSpace))
             throw new InvalidOperationException("Не задана обязательная настройка Cors:Origins.");
 
         services.AddCors(options =>
@@ -93,7 +114,6 @@ public static class WebApiRegistration
 
     private static void AddRequestLimits(this IServiceCollection services, IConfiguration configuration)
     {
-        var generationPerMinute = configuration.GetValue("RateLimits:GenerationPerMinute", 10);
 
         services.AddRateLimiter(options =>
         {
@@ -103,14 +123,53 @@ public static class WebApiRegistration
                     GenericResponse<object>.Fail(429, "Слишком много запросов, повторите через минуту."),
                     cancellationToken);
 
-            options.AddPolicy(GenerationPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = generationPerMinute,
-                    Window = TimeSpan.FromMinutes(1)
-                }));
+            AddPerMinute(GenerationPolicy, "RateLimits:GenerationPerMinute", 10);
+            AddPerMinute(LoginPolicy, "RateLimits:LoginPerMinute", 5);
+
+            void AddPerMinute(string policy, string setting, int defaultLimit)
+            {
+                var limit = configuration.GetValue(setting, defaultLimit);
+                options.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) }));
+            }
         });
+    }
+
+    private static void AddJwtAuthentication(this IServiceCollection services)
+    {
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<JwtSettings>((options, settings) =>
+            {
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    // Издатель, получатель, срок и подпись проверяются по умолчанию (Б-08)
+                    ValidIssuer = settings.Issuer,
+                    ValidAudience = settings.Audience,
+                    IssuerSigningKey = settings.Key,
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                    ClockSkew = TimeSpan.Zero
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    // Стандартные ответы 401 и 403 приходят без тела (API-04)
+                    OnChallenge = context =>
+                    {
+                        context.HandleResponse();
+                        context.Response.Headers.WWWAuthenticate = JwtBearerDefaults.AuthenticationScheme;
+                        return WriteFailAsync(context.Response, 401, "Войдите в систему.");
+                    },
+                    OnForbidden = context => WriteFailAsync(context.Response, 403, "Недостаточно прав.")
+                };
+            });
+        services.AddAuthorization();
+
+        static Task WriteFailAsync(HttpResponse response, int code, string error)
+        {
+            response.StatusCode = code;
+            return response.WriteAsJsonAsync(GenericResponse<object>.Fail(code, error));
+        }
     }
 
     private static void AddTrustedProxies(this IServiceCollection services, IConfiguration configuration)

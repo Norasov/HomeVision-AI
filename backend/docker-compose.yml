@@ -26,6 +26,12 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-homevision};Username=${POSTGRES_USER:-homevision};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
       Database__MigrateOnStartup: "true"
+      Jwt__Key: ${JWT_KEY:?set in .env}
+      Jwt__Issuer: HomeVision
+      Jwt__Audience: HomeVisionClients
+      Jwt__ExpireMinutes: "60"
+      Admin__Email: ${ADMIN_EMAIL:-}
+      Admin__Password: ${ADMIN_PASSWORD:-}
       Cors__Origins__0: ${CORS_ORIGIN:-http://localhost:5173}
       AUTOMAPPER_LICENSE_KEY: ${AUTOMAPPER_LICENSE_KEY:-}
     ports:

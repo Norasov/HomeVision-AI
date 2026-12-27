@@ -1,0 +1,34 @@
+using HomeVision.Application.DTOs;
+using HomeVision.Application.Responses;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace HomeVision.Infrastructure.Data;
+
+internal static class QueryExtensions
+{
+    /// <summary>Считает записи и читает одну страницу. Тип IOrderedQueryable не даёт забыть сортировку (API-16).</summary>
+    public static async Task<PagedResponse<List<T>>> ToPagedResponseAsync<T>(
+        this IOrderedQueryable<T> query, PageQuery page, CancellationToken cancellationToken)
+    {
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Skip((page.PageNumber - 1) * page.PageSize)
+            .Take(page.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResponse<List<T>>
+        {
+            Success = true,
+            Code = 200,
+            Message = "Success",
+            Data = items,
+            PageNumber = page.PageNumber,
+            PageSize = page.PageSize,
+            TotalRecords = total
+        };
+    }
+
+    public static bool IsUniqueViolation(this DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+}

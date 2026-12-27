@@ -1,9 +1,9 @@
 using HomeVision.Application.DTOs;
 using HomeVision.Application.Interfaces;
+using HomeVision.Application.Responses;
 using HomeVision.Domain.Entities;
 using HomeVision.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace HomeVision.Infrastructure.Repositories;
 
@@ -21,12 +21,38 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.ProjectId == projectId && v.Number == number, cancellationToken);
 
-    public Task<List<ProjectVersionListItemDto>> GetVersionsAsync(Guid projectId, CancellationToken cancellationToken) =>
+    public Task<PagedResponse<List<ProjectListItemDto>>> GetPageAsync(
+        string ownerId, ProjectQuery query, CancellationToken cancellationToken)
+    {
+        var projects = context.Projects.Where(p => p.OwnerId == ownerId);
+        if (query.Title is not null)
+            projects = projects.Where(p => p.Title.ToLower().Contains(query.Title.ToLower()));
+        if (query.Mode is not null)
+            projects = projects.Where(p => p.Mode == query.Mode);
+
+        return projects
+            .Select(p => new ProjectListItemDto
+            {
+                Id = p.Id,
+                Title = p.Title,
+                Mode = p.Mode,
+                CurrentVersionNumber = p.CurrentVersionNumber,
+                Revision = p.Revision,
+                CreatedAt = p.CreatedAt,
+                UpdatedAt = p.UpdatedAt
+            })
+            .OrderByDescending(p => p.UpdatedAt)
+            .ThenBy(p => p.Id)
+            .ToPagedResponseAsync(query, cancellationToken);
+    }
+
+    public Task<PagedResponse<List<ProjectVersionListItemDto>>> GetVersionsAsync(
+        Guid projectId, PageQuery page, CancellationToken cancellationToken) =>
         context.ProjectVersions
             .Where(v => v.ProjectId == projectId)
-            .OrderByDescending(v => v.Number)
             .Select(v => new ProjectVersionListItemDto { Number = v.Number, CreatedAt = v.CreatedAt })
-            .ToListAsync(cancellationToken);
+            .OrderByDescending(v => v.Number)
+            .ToPagedResponseAsync(page, cancellationToken);
 
     public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
     {
@@ -40,7 +66,7 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
             return false;
         }
         // Две одновременные версии получают один номер, и вторую может раньше остановить уникальный индекс
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
         {
             return false;
         }

@@ -13,7 +13,7 @@ public static class DraftKey
 
     public static string GetHash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    /// <summary>Сравнивает за постоянное время. У проекта с владельцем хеша нет, и ключ к нему не подходит.</summary>
+    /// <summary>Сравнивает за постоянное время. После переноса в кабинет хеша нет, и старый ключ не подходит.</summary>
     public static bool Matches(string? key, string? hash) =>
         key is not null && hash is not null
         && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(GetHash(key)), Encoding.ASCII.GetBytes(hash));

@@ -1,3 +1,4 @@
+using HomeVision.Application.DTOs;
 using HomeVision.Domain.Entities;
 using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Data;
@@ -222,6 +223,72 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
         await using var context = database.CreateContext();
         Assert.Equal(2, await context.ProjectVersions.CountAsync(v => v.ProjectId == project.Id));
         Assert.Equal(2, (await context.Projects.SingleAsync(p => p.Id == project.Id)).Revision);
+    }
+
+    // InMemory сравнивает строки сам, а здесь регистр кириллицы меняет lower() в PostgreSQL
+    [PostgresFact]
+    public async Task GetPage_CyrillicTitleFilter_IgnoresCaseAndOtherOwners()
+    {
+        // Arrange
+        var owner = new AppUser();
+        var other = new AppUser();
+        await SaveAsync(owner, other,
+            CreateOwned(owner, "Мой ДОМ", 1), CreateOwned(owner, "Домик 100%", 2), CreateOwned(owner, "Студия", 3), CreateOwned(other, "Дом", 4));
+        await using var context = database.CreateContext();
+        var repository = new ProjectRepository(context);
+
+        // Act
+        var page = await repository.GetPageAsync(owner.Id, new ProjectQuery { Title = "дом", PageSize = 1 }, CancellationToken.None);
+        var percent = await repository.GetPageAsync(owner.Id, new ProjectQuery { Title = "%" }, CancellationToken.None);
+
+        // Assert
+        Assert.Equal((2, 2), (page.TotalRecords, page.TotalPages));
+        Assert.Equal("Домик 100%", Assert.Single(page.Data!).Title);
+        Assert.Equal("Домик 100%", Assert.Single(percent.Data!).Title);
+
+        static Project CreateOwned(AppUser user, string title, int minute)
+        {
+            var project = CreateProject();
+            project.OwnerId = user.Id;
+            project.Title = title;
+            project.UpdatedAt = DateTime.UtcNow.AddMinutes(minute);
+            return project;
+        }
+    }
+
+    // ПТ-21, если двое забирают черновик одновременно
+    [PostgresFact]
+    public async Task TrySave_TwoClaimsAtOnce_KeepsFirstOwner()
+    {
+        // Arrange
+        var project = CreateProject();
+        project.DraftKeyHash = "hash";
+        var (firstUser, secondUser) = (new AppUser(), new AppUser());
+        await SaveAsync(project, firstUser, secondUser);
+        await using var firstContext = database.CreateContext();
+        await using var secondContext = database.CreateContext();
+        var first = await ClaimAsync(firstContext, firstUser);
+        var second = await ClaimAsync(secondContext, secondUser);
+
+        // Act
+        var firstSaved = await first.TrySaveAsync(CancellationToken.None);
+        var secondSaved = await second.TrySaveAsync(CancellationToken.None);
+
+        // Assert
+        Assert.Equal((true, false), (firstSaved, secondSaved));
+        await using var context = database.CreateContext();
+        var saved = await context.Projects.SingleAsync(p => p.Id == project.Id);
+        Assert.Equal((firstUser.Id, null), (saved.OwnerId, saved.DraftKeyHash));
+
+        async Task<ProjectRepository> ClaimAsync(AppDbContext context, AppUser user)
+        {
+            var repository = new ProjectRepository(context);
+            var copy = (await repository.FindAsync(project.Id, CancellationToken.None))!;
+            copy.OwnerId = user.Id;
+            copy.DraftKeyHash = null;
+            copy.Revision++;
+            return repository;
+        }
     }
 
     private async Task SaveAsync(params object[] entities)

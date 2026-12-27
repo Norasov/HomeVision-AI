@@ -27,4 +27,7 @@ public class GenerationRun
     public int Attempts { get; set; }
     public long DurationMs { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>Запуск пользователя виден только ему, анонимный — всем, кто знает его Id.</summary>
+    public bool IsVisibleTo(string? userId) => UserId is null || UserId == userId;
 }

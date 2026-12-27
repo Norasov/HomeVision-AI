@@ -28,7 +28,7 @@ public class ProjectServiceTests
 
         // Act
         var response = await CreateService().AddVersionAsync(
-            project.Id, key, new AddProjectVersionDto { RunId = run.Id, VariantNumber = 1, Revision = 1 }, CancellationToken.None);
+            project.Id, new ProjectAccess(null, key), new AddProjectVersionDto { RunId = run.Id, VariantNumber = 1, Revision = 1 }, CancellationToken.None);
 
         // Assert
         Assert.Equal((409, false), (response.Code, response.Success));
@@ -43,7 +43,7 @@ public class ProjectServiceTests
         _projects.Setup(r => r.FindAsync(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
 
         // Act
-        var response = await CreateService().GetAsync(project.Id, DraftKey.Create(), CancellationToken.None);
+        var response = await CreateService().GetAsync(project.Id, new ProjectAccess(null, DraftKey.Create()), CancellationToken.None);
 
         // Assert
         Assert.Equal(404, response.Code);

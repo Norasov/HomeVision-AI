@@ -1,7 +1,9 @@
 using Asp.Versioning;
 using HomeVision.Application.DTOs;
 using HomeVision.Application.Responses;
+using HomeVision.Application.Security;
 using HomeVision.Application.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HomeVision.WebApi.Controllers.V1;
@@ -14,4 +16,11 @@ public class RoomTypesController(IRoomTypeService roomTypeService) : ApiControll
     [HttpGet]
     public async Task<ActionResult<GenericResponse<List<RoomTypeDto>>>> GetAll(CancellationToken cancellationToken) =>
         ToResponse(await roomTypeService.GetAllAsync(cancellationToken));
+
+    /// <summary>Меняет размеры типа. Действуют на следующие запуски, сохранённые проекты не меняются.</summary>
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<ActionResult<GenericResponse<RoomTypeDto>>> Update(
+        Guid id, UpdateRoomTypeDto dto, CancellationToken cancellationToken) =>
+        ToResponse(await roomTypeService.UpdateAsync(id, dto, cancellationToken));
 }
