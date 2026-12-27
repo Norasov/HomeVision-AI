@@ -12,6 +12,7 @@ public class ListingConfiguration : IEntityTypeConfiguration<Listing>
         entity.ToTable("listings");
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.Status, x.Mode, x.TotalAreaM2 });
+        entity.Property(x => x.Status).IsConcurrencyToken();    // снятую публикацию не вернёт запрос, прочитавший её раньше
         entity.Property(x => x.Price).HasPrecision(18, 2);
         entity.Property(x => x.TotalAreaM2).HasPrecision(8, 2);
         entity.Property(x => x.CreatedAt).HasDefaultValueSql("now()");

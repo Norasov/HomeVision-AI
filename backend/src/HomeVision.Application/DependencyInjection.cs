@@ -20,12 +20,16 @@ public static class DependencyInjection
             c.AddProfile<RoomTypeProfile>();
             c.AddProfile<GenerationProfile>();
             c.AddProfile<ProjectProfile>();
+            c.AddProfile<ListingProfile>();
         });
         services.AddScoped<IDemoService, DemoService>();
         services.AddScoped<IRoomTypeService, RoomTypeService>();
         services.AddScoped<IRunService, RunService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<IAssistantService, AssistantService>();
+        services.AddScoped<IListingCatalogService, ListingCatalogService>();
+        services.AddScoped<IListingService, ListingService>();
+        services.AddScoped<IAccessRequestService, AccessRequestService>();
 
         // У генератора, стратегий и проверок нет состояния, поэтому один экземпляр на приложение
         services.AddSingleton(generationSettings);

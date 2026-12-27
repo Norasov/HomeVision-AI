@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Asp.Versioning;
 using HomeVision.Application.Responses;
+using HomeVision.Application.Security;
 using HomeVision.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -22,6 +23,7 @@ public static class WebApiRegistration
     public const string GenerationPolicy = "Generation";
     public const string LoginPolicy = "Login";
     public const string AssistantPolicy = "Assistant";
+    public const string VerifiedAuthorPolicy = "VerifiedAuthor";
 
     public static IServiceCollection AddWebApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -165,7 +167,8 @@ public static class WebApiRegistration
                     OnForbidden = context => WriteFailAsync(context.Response, 403, "Недостаточно прав.")
                 };
             });
-        services.AddAuthorization();
+        services.AddAuthorizationBuilder()
+            .AddPolicy(VerifiedAuthorPolicy, policy => policy.RequireClaim(ClaimNames.IsVerified, "true"));    // Б-12
 
         static Task WriteFailAsync(HttpResponse response, int code, string error)
         {

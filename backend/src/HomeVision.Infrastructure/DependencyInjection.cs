@@ -1,5 +1,6 @@
 using HomeVision.Application.Interfaces;
 using HomeVision.Infrastructure.Ai;
+using HomeVision.Infrastructure.Caching;
 using HomeVision.Infrastructure.Data;
 using HomeVision.Infrastructure.Email;
 using HomeVision.Infrastructure.Identity;
@@ -12,11 +13,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Quartz;
+using StackExchange.Redis;
 
 namespace HomeVision.Infrastructure;
 
 public static class DependencyInjection
 {
+    private const int RedisTimeoutMs = 1_000;
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -27,12 +31,32 @@ public static class DependencyInjection
         services.AddScoped<IRoomTypeRepository, RoomTypeRepository>();
         services.AddScoped<IGenerationRunRepository, GenerationRunRepository>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<IListingRepository, ListingRepository>();
+        services.AddScoped<IAccessRequestRepository, AccessRequestRepository>();
+        services.AddListingCache(configuration.GetConnectionString("Redis"));
         services.AddMemoryCache();
         services.AddUsers(JwtSettings.Read(configuration));
         services.AddAssistant(configuration);
         services.AddEmail(configuration);
         services.AddNightJobs();
         return services;
+    }
+
+    private static void AddListingCache(this IServiceCollection services, string? redis)
+    {
+        services.AddScoped<IListingCache, ListingCache>();
+        if (string.IsNullOrWhiteSpace(redis))
+        {
+            services.AddDistributedMemoryCache();    // один экземпляр API без Redis, например при разработке
+            return;
+        }
+
+        var options = ConfigurationOptions.Parse(redis);
+        options.AbortOnConnectFail = false;    // приложение запускается и без Redis, а потом подключается само
+        options.BacklogPolicy = BacklogPolicy.FailFast;    // без связи отвечаем из базы сразу, а не ждём
+        options.ConnectTimeout = RedisTimeoutMs;
+        options.SyncTimeout = RedisTimeoutMs;
+        services.AddStackExchangeRedisCache(o => o.ConfigurationOptions = options);
     }
 
     private static void AddUsers(this IServiceCollection services, JwtSettings jwtSettings)
@@ -68,6 +92,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IPasswordResetService, PasswordResetService>();
+        services.AddScoped<IProfileService, ProfileService>();
         services.AddHostedService<StartupSeedService>();
     }
 

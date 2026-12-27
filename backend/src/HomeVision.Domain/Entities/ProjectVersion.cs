@@ -12,7 +12,8 @@ public class ProjectVersion
     public GenerationRun? Run { get; set; }
     public int Number { get; set; }
 
-    public Brief Brief { get; set; } = null!;
+    /// <summary>Анкета, по которой создан план. У скопированного из маркетплейса проекта её нет.</summary>
+    public Brief? Brief { get; set; }
 
     public Plan Plan { get; set; } = null!;
     public int SchemaVersion { get; set; }

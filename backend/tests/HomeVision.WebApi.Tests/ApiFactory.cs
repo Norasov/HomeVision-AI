@@ -30,6 +30,7 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("Cors:Origins:0", AllowedOrigin);
         builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=unused");
+        builder.UseSetting("ConnectionStrings:Redis", "");
         builder.UseSetting("Database:MigrateOnStartup", "false");    // в User Secrets разработчика может стоять true
         builder.UseSetting("Jwt:Key", JwtKey);
         builder.UseSetting("Admin:Email", AdminEmail);

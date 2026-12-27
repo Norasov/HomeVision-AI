@@ -2,7 +2,6 @@ using HomeVision.Application.DTOs;
 using HomeVision.Application.Interfaces;
 using HomeVision.Application.Responses;
 using HomeVision.Application.Security;
-using HomeVision.Domain.Entities;
 using HomeVision.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace HomeVision.Infrastructure.Identity;
 
-/// <summary>Регистрация, вход и данные самого пользователя. В журнал пишется только UserId (Ж-03).</summary>
+/// <summary>Регистрация и вход. В журнал пишется только UserId (Ж-03).</summary>
 public class AuthService(
     UserManager<AppUser> userManager, SignInManager<AppUser> signInManager, IJwtTokenService tokens,
     AppDbContext context, ILogger<AuthService> logger) : IAuthService
@@ -68,42 +67,6 @@ public class AuthService(
         return GenericResponse<LoginResponse>.Ok(new LoginResponse { Token = token, ExpiresAt = expiresAt, User = userDto });
     }
 
-    public async Task<GenericResponse<UserDto>> GetUserAsync(string userId, CancellationToken cancellationToken) =>
-        await context.QueryUsers().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken) is { } user
-            ? GenericResponse<UserDto>.Ok(user)
-            : UserNotFound();
-
-    public async Task<GenericResponse<UserDto>> UpdateProfileAsync(
-        string userId, UpdateProfileDto dto, CancellationToken cancellationToken)
-    {
-        var hasDisplayName = !string.IsNullOrWhiteSpace(dto.DisplayName);
-        if (dto.Bio is not null && !hasDisplayName)
-            return GenericResponse<UserDto>.Fail(400, "Вместе с полем bio нужно поле displayName.");
-
-        var user = await context.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
-        if (user is null)
-            return UserNotFound();
-
-        user.FullName = dto.FullName!.Trim();
-        if (hasDisplayName)
-        {
-            var profile = await context.AuthorProfiles.SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
-            if (profile is null)
-            {
-                profile = new AuthorProfile { UserId = userId };
-                context.AuthorProfiles.Add(profile);
-            }
-
-            profile.DisplayName = dto.DisplayName!.Trim();
-            profile.Bio = dto.Bio?.Trim() ?? "";
-        }
-
-        await context.SaveChangesAsync(cancellationToken);
-        return await GetUserAsync(userId, cancellationToken);
-    }
-
     private static GenericResponse<LoginResponse> WrongLogin() =>
         GenericResponse<LoginResponse>.Fail(401, "Неверная почта или пароль");
-
-    private static GenericResponse<UserDto> UserNotFound() => GenericResponse<UserDto>.Fail(404, "Пользователь не найден.");
 }

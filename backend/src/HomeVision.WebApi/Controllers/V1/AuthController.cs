@@ -10,7 +10,8 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace HomeVision.WebApi.Controllers.V1;
 
 [ApiVersion("1.0")]
-public class AuthController(IAuthService authService, IPasswordResetService passwordResetService) : ApiControllerBase
+public class AuthController(
+    IAuthService authService, IPasswordResetService passwordResetService, IProfileService profileService) : ApiControllerBase
 {
     /// <summary>Регистрация. Новый пользователь получает роль Customer.</summary>
     [HttpPost("register")]
@@ -39,12 +40,12 @@ public class AuthController(IAuthService authService, IPasswordResetService pass
     [HttpGet("me")]
     [Authorize]
     public async Task<ActionResult<GenericResponse<UserDto>>> GetMe(CancellationToken cancellationToken) =>
-        ToResponse(await authService.GetUserAsync(UserId!, cancellationToken));
+        ToResponse(await profileService.GetAsync(UserId!, cancellationToken));
 
     /// <summary>Меняет имя и профиль автора.</summary>
     [HttpPut("me/profile")]
     [Authorize]
     public async Task<ActionResult<GenericResponse<UserDto>>> UpdateProfile(
         UpdateProfileDto dto, CancellationToken cancellationToken) =>
-        ToResponse(await authService.UpdateProfileAsync(UserId!, dto, cancellationToken));
+        ToResponse(await profileService.UpdateAsync(UserId!, dto, cancellationToken));
 }

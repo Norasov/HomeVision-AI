@@ -54,21 +54,5 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
             .OrderByDescending(v => v.Number)
             .ToPagedResponseAsync(page, cancellationToken);
 
-    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return false;
-        }
-        // Две одновременные версии получают один номер, и вторую может раньше остановить уникальный индекс
-        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
-        {
-            return false;
-        }
-    }
+    public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => context.TrySaveAsync(cancellationToken);
 }

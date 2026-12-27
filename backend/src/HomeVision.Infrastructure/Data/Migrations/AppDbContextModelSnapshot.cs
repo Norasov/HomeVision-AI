@@ -291,6 +291,7 @@ namespace HomeVision.Infrastructure.Data.Migrations
                         .HasColumnName("project_version_id");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
@@ -390,7 +391,6 @@ namespace HomeVision.Infrastructure.Data.Migrations
                         .HasColumnName("id");
 
                     b.Property<string>("Brief")
-                        .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("brief");
 

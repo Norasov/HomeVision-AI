@@ -29,6 +29,25 @@ internal static class QueryExtensions
         };
     }
 
+    /// <summary>Сохраняет изменения. Возвращает false, если те же данные успел изменить другой запрос.</summary>
+    public static async Task<bool> TrySaveAsync(this AppDbContext context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+        // Два запроса одновременно добавили одно и то же: номер версии, метку или заявку
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
+        {
+            return false;
+        }
+    }
+
     public static bool IsUniqueViolation(this DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

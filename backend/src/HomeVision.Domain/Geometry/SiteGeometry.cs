@@ -8,13 +8,19 @@ public static class SiteGeometry
     /// <summary>Дом по наружным граням стен в координатах участка.</summary>
     public static Area GetHouse(Plan plan)
     {
-        var walls = plan.Floors[0].Walls.Where(w => w.IsExternal).ToList();
         var offset = plan.HouseOffset ?? default;
+        return GetOutline(plan.Floors[0]).Move(offset.X, offset.Y);
+    }
+
+    /// <summary>Этаж по наружным граням стен, в координатах этажа.</summary>
+    public static Area GetOutline(Floor floor)
+    {
+        var walls = floor.Walls.Where(w => w.IsExternal).ToList();
         var left = walls.Min(w => Math.Min(w.From.X, w.To.X) - w.HalfThicknessMm);
         var top = walls.Min(w => Math.Min(w.From.Y, w.To.Y) - w.HalfThicknessMm);
         var right = walls.Max(w => Math.Max(w.From.X, w.To.X) + w.HalfThicknessMm);
         var bottom = walls.Max(w => Math.Max(w.From.Y, w.To.Y) + w.HalfThicknessMm);
-        return new Area(left + offset.X, top + offset.Y, right - left, bottom - top);
+        return new Area(left, top, right - left, bottom - top);
     }
 
     /// <summary>Место проёма в стене, в координатах этажа.</summary>

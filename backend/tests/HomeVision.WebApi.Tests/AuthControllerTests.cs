@@ -162,11 +162,11 @@ public class AuthControllerTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     // Б-08
     [Theory]
-    [InlineData(ApiFactory.JwtKey, "HomeVision", "HomeVisionClients", 5, HttpStatusCode.NotFound)]    // токен верный, пользователя нет
+    [InlineData(ApiFactory.JwtKey, "HomeVision", "HomeVisionClients", 60, HttpStatusCode.NotFound)]    // токен верный, пользователя нет
     [InlineData(ApiFactory.JwtKey, "HomeVision", "HomeVisionClients", -1, HttpStatusCode.Unauthorized)]
-    [InlineData(ApiFactory.JwtKey, "Other", "HomeVisionClients", 5, HttpStatusCode.Unauthorized)]
-    [InlineData(ApiFactory.JwtKey, "HomeVision", "Other", 5, HttpStatusCode.Unauthorized)]
-    [InlineData("other-signing-key-0123456789-abcdefgh", "HomeVision", "HomeVisionClients", 5, HttpStatusCode.Unauthorized)]
+    [InlineData(ApiFactory.JwtKey, "Other", "HomeVisionClients", 60, HttpStatusCode.Unauthorized)]
+    [InlineData(ApiFactory.JwtKey, "HomeVision", "Other", 60, HttpStatusCode.Unauthorized)]
+    [InlineData("other-signing-key-0123456789-abcdefgh", "HomeVision", "HomeVisionClients", 60, HttpStatusCode.Unauthorized)]
     public async Task GetMe_ForgedOrExpiredToken_IsRejected(
         string key, string issuer, string audience, int expiresInSeconds, HttpStatusCode expected)
     {

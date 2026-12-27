@@ -16,15 +16,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # Только кэш: данные на диск не пишутся, старые записи вытесняются
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save "" --maxmemory 128mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build: .
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-homevision};Username=${POSTGRES_USER:-homevision};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
+      ConnectionStrings__Redis: "redis:6379"
       Database__MigrateOnStartup: "true"
       Jwt__Key: ${JWT_KEY:?set in .env}
       Jwt__Issuer: HomeVision

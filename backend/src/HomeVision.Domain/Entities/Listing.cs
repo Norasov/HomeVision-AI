@@ -37,4 +37,7 @@ public class Listing
     public DateTime CreatedAt { get; set; }
     public List<Tag> Tags { get; set; } = [];
     public List<AccessRequest> AccessRequests { get; set; } = [];
+
+    /// <summary>Скрытую публикацию по-прежнему видит её автор.</summary>
+    public bool IsVisibleTo(string? userId) => Status == ListingStatus.Published || AuthorId == userId;
 }
