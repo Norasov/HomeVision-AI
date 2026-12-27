@@ -5,7 +5,7 @@
 
 ## Текущий этап
 
-**Этап 1 (геометрия) готов: ПТ-01 — ПТ-05 проходят.** Этап 2 начинать только по команде автора.
+**Этапы 1 (геометрия) и 2 (каркас API) готовы: ПТ-01 — ПТ-09 проходят.** Этап 3 начинать только по команде автора.
 Этапы и критерии готовности — раздел 13 ТЗ. Следующий этап не начинать, пока не прошли тесты предыдущего.
 
 ## Команды
@@ -18,20 +18,32 @@ dotnet test
 dotnet test --filter "FullyQualifiedName~ControlApartmentTests"
 dotnet test --collect:"XPlat Code Coverage"
 dotnet format --verify-no-changes
+dotnet run --project src/HomeVision.WebApi --launch-profile http
 ```
+
+Swagger в режиме разработки: http://localhost:5085/swagger
 
 ## Структура
 
 ```text
 backend/
 ├─ HomeVision.sln
-├─ src/HomeVision.Domain/
-│  ├─ Planning/   план, этаж, стены, проёмы, помещения, Result, контрольная квартира
-│  └─ Geometry/   пересечение стен, поиск областей, контуры и площади
-└─ tests/HomeVision.Domain.Tests/   повторяет папки Domain, TestPlans — помощники для тестов
+├─ src/
+│  ├─ HomeVision.Domain/
+│  │  ├─ Planning/   план, этаж, стены, проёмы, помещения, Result, контрольная квартира
+│  │  └─ Geometry/   пересечение стен, поиск областей, контуры и площади
+│  ├─ HomeVision.Application/     DTOs, Responses, Mapping, Services, AddApplication()
+│  ├─ HomeVision.Infrastructure/  пока пустой, база появится на этапе 3
+│  └─ HomeVision.WebApi/
+│     ├─ Controllers/  ApiControllerBase и контроллеры по версиям (V1)
+│     ├─ Middleware/   журнал запросов и обработка ошибок
+│     ├─ Extensions/   AddWebApi(): CORS, лимиты, версии, Swagger, формат ошибок
+│     └─ Program.cs    порядок конвейера из раздела 5.5 ТЗ
+└─ tests/   Domain.Tests, Application.Tests, WebApi.Tests
 ```
 
-Остальные слои (`Application`, `Infrastructure`, `WebApi`) описаны в разделе 3.2 ТЗ и появятся с этапа 2.
+`Domain` ни на что не ссылается, `Application` — только на `Domain`, `Infrastructure` — на `Application`.
+`WebApi.Tests` запускают настоящий конвейер в памяти через `ApiFactory`.
 
 ## Правила
 
@@ -43,6 +55,7 @@ backend/
 - Операция над `Floor` при отказе ничего не меняет.
 - Тесты: `Метод_Сценарий_Результат`, внутри Arrange, Act, Assert. Сначала падающий тест, потом код.
 - Если тест не проходит, исправлять код. Ожидаемые значения из ТЗ не менять.
+- Ответ API с телом — всегда `GenericResponse`, HTTP-статус берётся из `Code`. Контроллеры наследуют `ApiControllerBase`.
 - SOLID и KISS, без классов «на будущее».
 - Ключи и пароли не попадают в код и Git. На GitHub ничего не отправлять без просьбы автора.
 
@@ -56,9 +69,15 @@ backend/
 - Сдвиг дома на участке — `Plan.HouseOffset`, у квартиры он пустой.
 - Проёмы контрольной квартиры: `D1`–`D5` — двери, `O1`–`O3` — окна.
 
-Добавлено при разработке, с автором ещё не обсуждалось: стена, у которой обе стороны снаружи помещений, — ошибка Г-14.
+Добавлено при разработке: стена, у которой обе стороны снаружи помещений, — ошибка Г-14.
 
-## Согласовать на этапе 2
+- Коды типов помещений: `kitchenLiving`, `bedroom`, `children`, `hallway`, `bathroom`, а также `living` из ТЗ. Они же пойдут в `room_types`.
+- Желаемые площади контрольной квартиры: 26, 10, 15, 7 и 5 м².
+- `POST /runs` до этапа 4 проверяет только `mode` и отвечает временным 501.
 
-- Коды типов помещений: в ТЗ нет полного списка.
-- Желаемые площади помещений контрольной квартиры: они есть в JSON раздела 5.8, но не в приложении А.
+## Отложено
+
+- Этап 3: `AddInfrastructure()` и `Infrastructure.Tests`, список остальных кодов типов комнат.
+- Этап 4: остальные поля анкеты. Для квартиры они в ТЗ не описаны, их надо согласовать.
+- Этап 5: `UseAuthentication`, `UseAuthorization`, ответы 401 и 403, `PagedResponse`.
+- Этап 6: поля `site` и `stairs` в `PlanDto` (в примере из раздела 5.8 они есть).

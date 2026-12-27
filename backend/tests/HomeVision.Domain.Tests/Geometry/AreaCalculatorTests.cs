@@ -11,7 +11,7 @@ public class AreaCalculatorTests
     {
         // Arrange
         var floor = CreateRectangle(4000, 3000);
-        floor.AddRoom(new Room("R1", "Комната", new Point(2000, 1500)));
+        floor.AddRoom(CreateRoom("R1", "Комната", 2000, 1500));
 
         // Act
         var areas = AreaCalculator.CalculateArea(floor).Value;
@@ -48,10 +48,10 @@ public class AreaCalculatorTests
         var floor = CreateRectangle(4150, 4150);
         Assert.True(floor.AddWall(CreateWall("P1", 2075, -150, 2075, 4300)).IsValid);
         Assert.True(floor.AddWall(CreateWall("P2", -150, 2075, 4300, 2075)).IsValid);
-        floor.AddRoom(new Room("R1", "1", new Point(1000, 1000)));
-        floor.AddRoom(new Room("R2", "2", new Point(3000, 1000)));
-        floor.AddRoom(new Room("R3", "3", new Point(1000, 3000)));
-        floor.AddRoom(new Room("R4", "4", new Point(3000, 3000)));
+        floor.AddRoom(CreateRoom("R1", "1", 1000, 1000));
+        floor.AddRoom(CreateRoom("R2", "2", 3000, 1000));
+        floor.AddRoom(CreateRoom("R3", "3", 1000, 3000));
+        floor.AddRoom(CreateRoom("R4", "4", 3000, 3000));
 
         // Act
         var areas = AreaCalculator.CalculateArea(floor).Value;
@@ -72,7 +72,7 @@ public class AreaCalculatorTests
             CreateWall("W3", 4150, -150, 4150, 3150, 300),
             CreateWall("W4", 4150, 3150, -150, 3150, 300),
             CreateWall("W5", -150, 3150, -150, -150, 300));
-        floor.AddRoom(new Room("R1", "Комната", new Point(2000, 1500)));
+        floor.AddRoom(CreateRoom("R1", "Комната", 2000, 1500));
 
         // Act
         var areas = AreaCalculator.CalculateArea(floor).Value;
@@ -88,7 +88,7 @@ public class AreaCalculatorTests
         // Arrange
         var floor = CreateRectangle(4000, 3000);
         Assert.True(floor.AddWall(CreateWall("W5", 2000, -150, 2000, 1000)).IsValid);
-        floor.AddRoom(new Room("R1", "Комната", new Point(1000, 2000)));
+        floor.AddRoom(CreateRoom("R1", "Комната", 1000, 2000));
 
         // Act
         var areas = AreaCalculator.CalculateArea(floor).Value;
@@ -133,8 +133,8 @@ public class AreaCalculatorTests
     {
         // Arrange
         var floor = CreateRectangle(4000, 3000);
-        floor.AddRoom(new Room("R1", "Кухня", new Point(1000, 1500)));
-        floor.AddRoom(new Room("R2", "Спальня", new Point(3000, 1500)));
+        floor.AddRoom(CreateRoom("R1", "Кухня", 1000, 1500));
+        floor.AddRoom(CreateRoom("R2", "Спальня", 3000, 1500));
 
         // Act
         var result = AreaCalculator.CalculateArea(floor);
@@ -150,8 +150,8 @@ public class AreaCalculatorTests
     {
         // Arrange
         var floor = CreateRectangle(4000, 3000);
-        floor.AddRoom(new Room("R1", "Кухня", new Point(2000, 1500)));
-        floor.AddRoom(new Room("R2", "Спальня", new Point(x, y)));
+        floor.AddRoom(CreateRoom("R1", "Кухня", 2000, 1500));
+        floor.AddRoom(CreateRoom("R2", "Спальня", x, y));
 
         // Act
         var result = AreaCalculator.CalculateArea(floor);
@@ -164,7 +164,7 @@ public class AreaCalculatorTests
     public void CalculateArea_NoWalls_ReturnsError()
     {
         // Arrange
-        var floor = new Floor(1);
+        var floor = CreateFloor();
 
         // Act
         var result = AreaCalculator.CalculateArea(floor);
@@ -195,7 +195,7 @@ public class AreaCalculatorTests
         // Arrange
         var floor = CreateRectangle(4000, 3000);
         Assert.True(floor.AddWall(CreateWall("W5", 4150, 1500, 6000, 1500)).IsValid);
-        floor.AddRoom(new Room("R1", "Комната", new Point(2000, 1500)));
+        floor.AddRoom(CreateRoom("R1", "Комната", 2000, 1500));
 
         // Act
         var result = AreaCalculator.CalculateArea(floor);
@@ -213,8 +213,8 @@ public class AreaCalculatorTests
         Assert.True(floor.AddWall(CreateWall("W6", 4000, 2000, 4000, 4000)).IsValid);
         Assert.True(floor.AddWall(CreateWall("W7", 4000, 4000, 2000, 4000)).IsValid);
         Assert.True(floor.AddWall(CreateWall("W8", 2000, 4000, 2000, 2000)).IsValid);
-        floor.AddRoom(new Room("R1", "Внешняя", new Point(1000, 1000)));
-        floor.AddRoom(new Room("R2", "Внутренняя", new Point(3000, 3000)));
+        floor.AddRoom(CreateRoom("R1", "Внешняя", 1000, 1000));
+        floor.AddRoom(CreateRoom("R2", "Внутренняя", 3000, 3000));
 
         // Act
         var result = AreaCalculator.CalculateArea(floor);
@@ -228,8 +228,8 @@ public class AreaCalculatorTests
     {
         var floor = CreateRectangle(10_000, 4000);
         Assert.True(floor.AddWall(CreateWall("W5", partitionX, -150, partitionX, 4150)).IsValid);
-        floor.AddRoom(new Room("R1", "Левая", new Point(1000, 2000)));
-        floor.AddRoom(new Room("R2", "Правая", new Point(9000, 2000)));
+        floor.AddRoom(CreateRoom("R1", "Левая", 1000, 2000));
+        floor.AddRoom(CreateRoom("R2", "Правая", 9000, 2000));
         return floor;
     }
 }

@@ -298,11 +298,11 @@ public class FloorTests
     public void AddRoom_DuplicateId_ReturnsError()
     {
         // Arrange
-        var floor = new Floor(1);
-        Assert.True(floor.AddRoom(new Room("R1", "Кухня", new Point(0, 0))).IsValid);
+        var floor = CreateFloor();
+        Assert.True(floor.AddRoom(CreateRoom("R1", "Кухня", 0, 0)).IsValid);
 
         // Act
-        var result = floor.AddRoom(new Room("R1", "Спальня", new Point(5000, 0)));
+        var result = floor.AddRoom(CreateRoom("R1", "Спальня", 5000, 0));
 
         // Assert
         Assert.False(result.IsValid);

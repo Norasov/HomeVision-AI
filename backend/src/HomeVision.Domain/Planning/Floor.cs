@@ -6,13 +6,18 @@ namespace HomeVision.Domain.Planning;
 /// Этаж. Каждая операция сначала проверяет все правила на копии и только затем сохраняет её,
 /// поэтому после отказа этаж остаётся прежним.
 /// </summary>
-public sealed class Floor(int number)
+public sealed class Floor(int number, int elevationMm, int heightMm)
 {
     private List<Wall> _walls = [];
     private List<Opening> _openings = [];
     private readonly List<Room> _rooms = [];
 
     public int Number { get; } = number;
+
+    /// <summary>Высота пола этажа над полом первого.</summary>
+    public int ElevationMm { get; } = elevationMm;
+
+    public int HeightMm { get; } = heightMm;
 
     public IReadOnlyList<Wall> Walls => _walls;
 

@@ -2,7 +2,7 @@ namespace HomeVision.Domain.Planning;
 
 /// <summary>
 /// Контрольная квартира 65 м² из приложения А технического задания.
-/// Площади здесь не записаны: их вычисляет AreaCalculator.
+/// Здесь только желаемые площади. Фактические вычисляет AreaCalculator.
 /// </summary>
 public static class ControlApartment
 {
@@ -10,6 +10,7 @@ public static class ControlApartment
     private const int DoorHeightMm = 2100;
     private const int WindowHeightMm = 1500;
     private const int WindowSillMm = 900;
+    private const long SquareMeter = 1_000_000;
 
     public static Plan Create()
     {
@@ -60,15 +61,15 @@ public static class ControlApartment
 
         Room[] rooms =
         [
-            new("R1", "Кухня-гостиная", new Point(2000, 3250)),
-            new("R2", "Детская", new Point(5275, 2175)),
-            new("R3", "Спальня родителей", new Point(8275, 2175)),
-            new("R4", "Прихожая", new Point(5850, 5500)),
-            new("R5", "Санузел", new Point(8850, 5500))
+            new("R1", "kitchenLiving", "Кухня-гостиная", 26 * SquareMeter, new Point(2000, 3250)),
+            new("R2", "children", "Детская", 10 * SquareMeter, new Point(5275, 2175)),
+            new("R3", "bedroom", "Спальня родителей", 15 * SquareMeter, new Point(8275, 2175)),
+            new("R4", "hallway", "Прихожая", 7 * SquareMeter, new Point(5850, 5500)),
+            new("R5", "bathroom", "Санузел", 5 * SquareMeter, new Point(8850, 5500))
         ];
 
         // Данные постоянны. Обращение к Value остановит программу, если при правке в них появится ошибка
-        var floor = new Floor(1);
+        var floor = new Floor(1, elevationMm: 0, HeightMm);
         foreach (var wall in walls)
             _ = floor.AddWall(wall).Value;
         foreach (var opening in openings)
@@ -76,7 +77,7 @@ public static class ControlApartment
         foreach (var room in rooms)
             _ = floor.AddRoom(room).Value;
 
-        return new Plan([floor]);
+        return new Plan(PlanMode.Apartment, [floor]);
     }
 
     private static Wall External(string id, Node from, Node to) =>

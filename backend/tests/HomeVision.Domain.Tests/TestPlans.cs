@@ -11,9 +11,12 @@ internal static class TestPlans
     public static Opening CreateDoor(string id, string wallId, int offsetMm, int widthMm = 800) =>
         new(id, wallId, OpeningType.Door, offsetMm, widthMm, HeightMm: 2100, SillMm: 0);
 
+    public static Room CreateRoom(string id, string name, int x, int y) =>
+        new(id, "bedroom", name, DesiredAreaMm2: 10_000_000, new Point(x, y));
+
     public static Floor CreateFloor(params Wall[] walls)
     {
-        var floor = new Floor(1);
+        var floor = new Floor(1, elevationMm: 0, heightMm: 2800);
         foreach (var wall in walls)
             Assert.Null(floor.AddWall(wall).Violation);
         return floor;

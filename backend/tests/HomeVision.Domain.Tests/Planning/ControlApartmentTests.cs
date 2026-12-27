@@ -20,6 +20,8 @@ public class ControlApartmentTests
         Assert.Equal(5, floor.Rooms.Count);
         Assert.Equal(8, floor.Openings.Count);
         Assert.Null(plan.HouseOffset);
+        Assert.Equal(PlanMode.Apartment, plan.Mode);
+        Assert.Equal((1, 0, 2800), (floor.Number, floor.ElevationMm, floor.HeightMm));
     }
 
     // ПТ-02
