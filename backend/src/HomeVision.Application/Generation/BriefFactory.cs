@@ -7,10 +7,10 @@ namespace HomeVision.Application.Generation;
 /// <summary>Проверяет связанные поля анкеты (API-07) и подставляет значения по умолчанию из раздела 7.6 ТЗ.</summary>
 public static class BriefFactory
 {
-    private const long SquareMeter = 1_000_000;
+    internal const long SquareMeter = 1_000_000;
     private const int MinAreaM2 = 20;
     private const int MaxAreaM2 = 300;
-    private const int MaxRoomsPerFloor = 15;
+    internal const int MaxRoomsPerFloor = 15;
 
     /// <summary>Возвращает готовую анкету или список ошибок, если её нельзя принять.</summary>
     public static (Brief? Brief, IReadOnlyList<string> Errors) CreateApartment(BriefDto dto, IReadOnlyList<RoomType> roomTypes)
@@ -27,13 +27,9 @@ public static class BriefFactory
         if (areaM2 is < MinAreaM2 or > MaxAreaM2)
             return Fail($"Площадь квартиры — от {MinAreaM2} до {MaxAreaM2} м².");
 
-        if (dto.Rooms is { } given && (given.Count == 0 || given.Contains(null!)))
-            return Fail("Список rooms пуст. Не передавайте поле, чтобы взять комнаты по умолчанию.");
-
         var rooms = dto.Rooms ?? GetDefaultRooms(areaM2);
-        var unknown = rooms.Where(r => roomTypes.All(t => t.Code != r.Type)).Select(r => r.Type).Distinct().ToList();
-        if (unknown.Count > 0)
-            return Fail($"Неизвестный тип комнаты: {string.Join(", ", unknown)}.");
+        if (FindRoomError(rooms, roomTypes) is { } error)
+            return Fail(error);
         if (rooms.Sum(r => (long)r.Count) > MaxRoomsPerFloor)
             return Fail($"На этаже может быть не больше {MaxRoomsPerFloor} помещений.");
 
@@ -53,7 +49,17 @@ public static class BriefFactory
         static (Brief?, IReadOnlyList<string>) Fail(string error) => (null, [error]);
     }
 
-    private static RoomRequest CreateRequest(RoomRequestDto room, RoomType type) => new(
+    /// <summary>Ошибка в списке комнат, общая для квартиры и дома, или null.</summary>
+    internal static string? FindRoomError(List<RoomRequestDto> rooms, IReadOnlyList<RoomType> roomTypes)
+    {
+        if (rooms.Count == 0 || rooms.Contains(null!))
+            return "Список rooms пуст. Не передавайте поле, чтобы взять комнаты по умолчанию.";
+
+        var unknown = rooms.Where(r => roomTypes.All(t => t.Code != r.Type)).Select(r => r.Type).Distinct().ToList();
+        return unknown.Count > 0 ? $"Неизвестный тип комнаты: {string.Join(", ", unknown)}." : null;
+    }
+
+    internal static RoomRequest CreateRequest(RoomRequestDto room, RoomType type) => new(
         type.Code,
         type.Name,
         room.Count,
@@ -73,7 +79,7 @@ public static class BriefFactory
     ];
 
     /// <summary>Квадратный корень, округлённый до 10 мм. Подбор вместо Math.Sqrt, чтобы обойтись без double.</summary>
-    private static int RoundedRoot(long value)
+    internal static int RoundedRoot(long value)
     {
         var root = 0L;
         while ((root + 5) * (root + 5) <= value)

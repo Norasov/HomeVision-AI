@@ -11,7 +11,7 @@ namespace HomeVision.WebApi.Controllers.V1;
 [ApiVersion("1.0")]
 public class RunsController(IRunService runService) : ApiControllerBase
 {
-    /// <summary>Создаёт до трёх вариантов по анкете. Для дома до этапа 6 отвечает 501.</summary>
+    /// <summary>Создаёт до трёх вариантов по анкете. Подходит и для квартиры, и для дома.</summary>
     [HttpPost]
     [EnableRateLimiting(WebApiRegistration.GenerationPolicy)]
     public async Task<ActionResult<GenericResponse<GenerationRunDto>>> Create(BriefDto brief, CancellationToken cancellationToken) =>

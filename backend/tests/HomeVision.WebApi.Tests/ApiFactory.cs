@@ -35,6 +35,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Password", UserPassword);
         builder.UseSetting("RateLimits:LoginPerMinute", "1000");
+        // Полный перебор проверяют тесты генератора. Здесь одновременно идёт много запусков, и он упёрся бы в предел времени
+        builder.UseSetting("Generator:MaxAttempts", "1000");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
@@ -43,16 +45,21 @@ public class ApiFactory : WebApplicationFactory<Program>
             var databaseName = Guid.NewGuid().ToString();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+
+            // Первой: если роли добавятся в базу раньше, InMemory не заполнит справочник комнат
+            services.Insert(0, ServiceDescriptor.Singleton<IHostedService, CreateDatabaseService>());
         });
     }
 
-    protected override IHost CreateHost(IHostBuilder builder)
+    private sealed class CreateDatabaseService(IServiceScopeFactory scopes) : IHostedService
     {
-        var host = builder.Build();
-        using (var scope = host.Services.CreateScope())
-            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
-        host.Start();    // после создания базы: при запуске в неё добавляются роли
-        return host;
+        public async Task StartAsync(CancellationToken cancellationToken)
+        {
+            using var scope = scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync(cancellationToken);
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     public static string CreateEmail() => $"user-{Guid.NewGuid():N}@homevision.test";

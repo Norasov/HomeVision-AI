@@ -13,6 +13,7 @@ public static class PlanSerializer
     /// <summary>Общие настройки всех столбцов jsonb: план внутри списка вариантов хранится так же, как отдельный.</summary>
     internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
+        IgnoreReadOnlyProperties = true,    // вычисляемые свойства вроде площади не хранятся
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase), new PlanJsonConverter() }
     };
 
@@ -40,7 +41,7 @@ public static class PlanSerializer
         public override Plan Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             var plan = JsonSerializer.Deserialize<PlanJson>(ref reader, options)!;
-            return new Plan(plan.Mode, [.. plan.Floors.Select(ToFloor)], plan.HouseOffset);
+            return new Plan(plan.Mode, [.. plan.Floors.Select(ToFloor)], plan.HouseOffset, plan.Site);
         }
 
         public override void Write(Utf8JsonWriter writer, Plan value, JsonSerializerOptions options) => JsonSerializer.Serialize(
@@ -49,11 +50,12 @@ public static class PlanSerializer
                 value.Mode,
                 value.HouseOffset,
                 [.. value.Floors.Select(f => new FloorJson(
-                    f.Number, f.ElevationMm, f.HeightMm, [.. f.Walls.Select(ToJson)], f.Openings, f.Rooms))]),
+                    f.Number, f.ElevationMm, f.HeightMm, [.. f.Walls.Select(ToJson)], f.Openings, f.Rooms))],
+                value.Site),
             options);
     }
 
-    private sealed record PlanJson(PlanMode Mode, Point? HouseOffset, IReadOnlyList<FloorJson> Floors);
+    private sealed record PlanJson(PlanMode Mode, Point? HouseOffset, IReadOnlyList<FloorJson> Floors, SitePlan? Site = null);
 
     private sealed record FloorJson(
         int Number, int ElevationMm, int HeightMm,

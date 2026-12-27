@@ -41,6 +41,34 @@ public class ConfirmedBriefDto
     public Side EntranceSide { get; init; }
     public IReadOnlyList<Side> WindowSides { get; init; } = [];
     public IReadOnlyList<ConfirmedRoomDto> Rooms { get; init; } = [];
+
+    /// <summary>Дом и участок, у квартиры null.</summary>
+    public ConfirmedHouseDto? House { get; init; }
+}
+
+public class ConfirmedHouseDto
+{
+    public int Floors { get; init; }
+    public int? Residents { get; init; }
+    public int SiteWidthMm { get; init; }
+    public int SiteLengthMm { get; init; }
+
+    /// <summary>Стороны участка вычислены по площади.</summary>
+    public bool IsSiteAssumed { get; init; }
+
+    /// <summary>Отступ дома от границы участка.</summary>
+    public int MarginMm { get; init; }
+
+    public IReadOnlyList<ConfirmedSiteObjectDto> Objects { get; init; } = [];
+}
+
+public class ConfirmedSiteObjectDto
+{
+    public SiteObjectType Type { get; init; }
+    public int WidthMm { get; init; }
+    public int LengthMm { get; init; }
+    public int MarginMm { get; init; }
+    public bool Required { get; init; }
 }
 
 public class ConfirmedRoomDto
@@ -51,6 +79,9 @@ public class ConfirmedRoomDto
     public long DesiredAreaMm2 { get; init; }
     public bool IsAreaAssumed { get; init; }
     public bool Required { get; init; }
+
+    /// <summary>Этаж дома, null — любой.</summary>
+    public int? Floor { get; init; }
 }
 
 public class ConflictDto

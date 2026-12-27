@@ -30,12 +30,16 @@ public static class DependencyInjection
         services.AddSingleton(generationSettings);
         services.AddSingleton<IPlanGenerator, PlanGenerator>();
         services.AddSingleton<ILayoutStrategy, TemplateLayoutStrategy>();
+        services.AddSingleton<ILayoutStrategy, SlicingLayoutStrategy>();
         services.AddSingleton<IPlanRule, BoundsRule>();
         services.AddSingleton<IPlanRule, RequiredRoomsRule>();
         services.AddSingleton<IPlanRule, RoomSizeRule>();
         services.AddSingleton<IPlanRule, AccessRule>();
         services.AddSingleton<IPlanRule, PrivacyRule>();
         services.AddSingleton<IPlanRule, WindowRule>();
+        services.AddSingleton<IPlanRule, StairsRule>();
+        services.AddSingleton<IPlanRule, SiteAccessRule>();
+        services.AddSingleton<IPlanRule, HouseMarginRule>();
         return services;
     }
 }

@@ -17,6 +17,10 @@ public static class VariantSelector
         var mostRooms = candidates.Select(c => c.Rooms.Count).DefaultIfEmpty().Max();
         candidates.RemoveAll(c => c.Rooms.Count < mostRooms);
 
+        // То же с бассейном и другими желательными объектами участка
+        var fewestUnmet = candidates.Select(c => c.UnmetCount).DefaultIfEmpty().Min();
+        candidates.RemoveAll(c => c.UnmetCount > fewestUnmet);
+
         // Сначала лучшие планы с разными соседствами комнат, затем остальные
         var selected = new List<Candidate>();
         foreach (var candidate in candidates.DistinctBy(c => c.Neighbors).Concat(candidates))
@@ -35,12 +39,17 @@ public static class VariantSelector
     /// касание углом не делает план другим. Deviation — насколько доли площадей отличаются от желаемых,
     /// в миллионных долях.
     /// </summary>
-    private sealed record Candidate(Plan Plan, List<(string Type, Point Center)> Rooms, string Neighbors, long Deviation)
+    private sealed record Candidate(Plan Plan, List<(int Floor, string Type, Point Center)> Rooms, string Neighbors, long Deviation)
     {
+        public int UnmetCount => Plan.Site?.Unmet.Count ?? 0;
+
         public static Candidate Create(Plan plan, int minSharedWallMm)
         {
             var floors = plan.Floors.Select(f => (Floor: f, Areas: AreaCalculator.CalculateArea(f).Value)).ToList();
             var rooms = floors.SelectMany(x => x.Areas.Rooms).ToList();
+            var centers = floors
+                .SelectMany(x => x.Areas.Rooms.Select(r => (x.Floor.Number, r.Room.Type, GetCenter(r.Contour))))
+                .ToList();
 
             var neighbors = floors
                 .SelectMany(x => x.Floor.Walls
@@ -58,14 +67,14 @@ public static class VariantSelector
             var deviation = rooms.Sum(r =>
                 Math.Abs(r.AreaMm2 * Million / total - r.Room.DesiredAreaMm2 * Million / totalDesired));
 
-            return new Candidate(plan, [.. rooms.Select(r => (r.Room.Type, GetCenter(r.Contour)))], string.Join(';', neighbors), deviation);
+            return new Candidate(plan, centers, string.Join(';', neighbors), deviation);
         }
 
         /// <summary>Комнаты сравниваются по типу: если две одинаковые спальни поменялись номерами, план тот же.</summary>
         public bool IsAlmostSame(Candidate other, int minShiftMm) =>
             Neighbors == other.Neighbors
             && Rooms.TrueForAll(room => other.Rooms.Exists(r =>
-                r.Type == room.Type && GetSquaredDistance(r.Center, room.Center) < (long)minShiftMm * minShiftMm));
+                r.Floor == room.Floor && r.Type == room.Type && GetSquaredDistance(r.Center, room.Center) < (long)minShiftMm * minShiftMm));
 
         private static Point GetCenter(Contour contour)
         {

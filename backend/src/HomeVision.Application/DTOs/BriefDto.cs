@@ -3,7 +3,7 @@ using HomeVision.Domain.Planning;
 
 namespace HomeVision.Application.DTOs;
 
-/// <summary>Анкета. Поля дома и участка появятся на этапе 6.</summary>
+/// <summary>Анкета.</summary>
 public class BriefDto
 {
     // Nullable, чтобы отличить пропущенное поле от первого значения перечисления
@@ -11,6 +11,17 @@ public class BriefDto
     public PlanMode? Mode { get; init; }
 
     public ApartmentDto? Apartment { get; init; }
+
+    /// <summary>Участок, обязателен для дома.</summary>
+    public SiteDto? Site { get; init; }
+
+    public HouseDto? House { get; init; }
+
+    /// <summary>Сколько человек будет жить в доме. Сохраняется вместе с анкетой, на расчёт не влияет.</summary>
+    [Range(1, 15, ErrorMessage = "Поле residents: от 1 до 15.")]
+    public int? Residents { get; init; }
+
+    public OutdoorDto? Outdoor { get; init; }
 
     /// <summary>Если список не передан, сервер подставит набор комнат по площади.</summary>
     public List<RoomRequestDto>? Rooms { get; init; }
@@ -49,4 +60,8 @@ public class RoomRequestDto
     public decimal? DesiredAreaM2 { get; init; }
 
     public bool Required { get; init; } = true;
+
+    /// <summary>Этаж дома. Если не указан, этаж выберет генератор. Для квартиры не используется.</summary>
+    [Range(1, 2, ErrorMessage = "Поле floor: 1 или 2.")]
+    public int? Floor { get; init; }
 }

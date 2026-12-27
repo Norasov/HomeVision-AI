@@ -18,6 +18,15 @@ public static class WallNeighbors
         _ => null
     };
 
+    /// <summary>Входная дверь — наружная дверь прихожей. Дверь из кухни на террасу входом не считается.</summary>
+    public static Opening? FindEntrance(Floor floor, FloorAreas areas) => floor.Openings.FirstOrDefault(o =>
+    {
+        if (o.Type != OpeningType.Door)
+            return false;
+        var (first, second) = Find(areas, floor.Walls.First(w => w.Id == o.WallId));
+        return (first is null || second is null) && (first ?? second)?.Type == RoomCodes.Hallway;
+    });
+
     private static Room? FindRoom(FloorAreas areas, Wall wall, Side side)
     {
         // Отрезок стены между узлами граничит с одним помещением, поэтому хватает точки у его середины

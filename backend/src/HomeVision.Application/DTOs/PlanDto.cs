@@ -10,6 +10,10 @@ public class PlanDto
     /// <summary>Версия формата: увеличивается при несовместимом изменении.</summary>
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
     public PlanMode Mode { get; init; }
+
+    /// <summary>Участок дома, у квартиры null.</summary>
+    public SitePlanDto? Site { get; init; }
+
     public IReadOnlyList<FloorDto> Floors { get; init; } = [];
 }
 
@@ -22,6 +26,45 @@ public class FloorDto
     public IReadOnlyList<WallDto> Walls { get; init; } = [];
     public IReadOnlyList<OpeningDto> Openings { get; init; } = [];
     public IReadOnlyList<RoomDto> Rooms { get; init; } = [];
+
+    /// <summary>Места лестниц. То же помещение есть и в rooms.</summary>
+    public IReadOnlyList<StairsDto> Stairs { get; init; } = [];
+}
+
+/// <summary>Координаты от левого верхнего угла участка. Чертёж этажа сдвигается на houseOffset.</summary>
+public class SitePlanDto
+{
+    public int WidthMm { get; init; }
+    public int LengthMm { get; init; }
+    public Side EntranceSide { get; init; }
+    public PointDto HouseOffset { get; init; } = new();
+    public IReadOnlyList<SiteObjectDto> Objects { get; init; } = [];
+
+    /// <summary>Желательные объекты, которым не хватило места.</summary>
+    public IReadOnlyList<SiteObjectType> Unmet { get; init; } = [];
+
+    /// <summary>Сад: всё место, не занятое домом и объектами.</summary>
+    public long GardenAreaMm2 { get; init; }
+}
+
+public class SiteObjectDto
+{
+    public SiteObjectType Type { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int WidthMm { get; init; }
+    public int LengthMm { get; init; }
+
+    /// <summary>Свободный проход вокруг объекта, в размеры не входит.</summary>
+    public int MarginMm { get; init; }
+}
+
+public class StairsDto
+{
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int WidthMm { get; init; }
+    public int LengthMm { get; init; }
 }
 
 public class NodeDto

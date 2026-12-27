@@ -13,11 +13,7 @@ public sealed class PrivacyRule : IPlanRule
     public string Code => "П-05";
 
     public IReadOnlyList<PlanViolation> Check(Plan plan, Brief brief) =>
-        [.. PlanAreas.Calculate(plan).SelectMany(x =>
-        {
-            var reachable = RoomAccess.FindReachable(x.Floor, x.Areas, canPass: r => !NotPassable.Contains(r.Type));
-            return x.Floor.Rooms
-                .Where(r => !reachable.Contains(r.Id) && !MayBeBehindBedroom.Contains(r.Type))
-                .Select(r => new PlanViolation(Code, $"{r.Name}: путь проходит через спальню или санузел."));
-        })];
+        [.. RoomAccess.FindUnreachable(plan, canPass: r => !NotPassable.Contains(r.Type))
+            .Where(r => !MayBeBehindBedroom.Contains(r.Type))
+            .Select(r => new PlanViolation(Code, $"{r.Name}: путь проходит через спальню или санузел."))];
 }

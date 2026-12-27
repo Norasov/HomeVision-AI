@@ -43,18 +43,4 @@ public class RunsControllerTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.DoesNotContain("HomeVision", error);
         Assert.DoesNotContain("LineNumber", error);
     }
-
-    // Временно, до генератора дома на этапе 6
-    [Fact]
-    public async Task Create_HouseBrief_ReturnsNotImplemented()
-    {
-        // Arrange
-        var client = factory.CreateClient();
-
-        // Act
-        var response = await client.PostAsJsonAsync("/api/v1/runs", new { mode = "house" });
-
-        // Assert
-        await JsonAssert.GenericResponseAsync(response, HttpStatusCode.NotImplemented);
-    }
 }

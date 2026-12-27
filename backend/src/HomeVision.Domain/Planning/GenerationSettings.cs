@@ -25,4 +25,25 @@ public sealed record GenerationSettings
     public int WindowWidthMm { get; init; } = 1800;
     public int WindowHeightMm { get; init; } = 1500;
     public int WindowSillMm { get; init; } = 900;
+
+    // Дом и участок
+    public int GarageWidthMm { get; init; } = 3500;
+    public int CanopyWidthMm { get; init; } = 3000;
+    public int ParkingLengthMm { get; init; } = 6000;
+    public int PoolWidthMm { get; init; } = 4000;
+    public int PoolLengthMm { get; init; } = 8000;
+    public int PoolMarginMm { get; init; } = 1500;
+    public int TerraceWidthMm { get; init; } = 6000;
+    public int TerraceLengthMm { get; init; } = 3000;
+    public int DrivewayWidthMm { get; init; } = 3000;
+
+    /// <summary>Наименьшая площадь въезда, если есть гараж или навес.</summary>
+    public long DrivewayAreaMm2 { get; init; } = 30_000_000;
+
+    public int HouseMarginMm { get; init; } = 1000;
+    public int StairsWidthMm { get; init; } = 2000;
+    public int StairsLengthMm { get; init; } = 4000;
+
+    /// <summary>Толщина перекрытия: пол второго этажа выше первого на неё и высоту потолка.</summary>
+    public int FloorSlabMm { get; init; } = 300;
 }

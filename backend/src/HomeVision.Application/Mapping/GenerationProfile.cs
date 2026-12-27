@@ -10,6 +10,8 @@ public class GenerationProfile : Profile
     public GenerationProfile()
     {
         CreateMap<RoomRequest, ConfirmedRoomDto>();
+        CreateMap<SiteObjectRequest, ConfirmedSiteObjectDto>();
+        CreateMap<HouseBrief, ConfirmedHouseDto>();
         CreateMap<Brief, ConfirmedBriefDto>();
         CreateMap<Conflict, ConflictDto>();
 

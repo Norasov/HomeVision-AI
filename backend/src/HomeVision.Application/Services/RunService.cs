@@ -25,9 +25,6 @@ public class RunService(
 {
     public async Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, string? userId, CancellationToken cancellationToken)
     {
-        if (dto.Mode == PlanMode.House)
-            return GenericResponse<GenerationRunDto>.Fail(501, "Генератор домов ещё не готов.");
-
         // Случайный seed сохраняется, поэтому и такой запуск можно повторить
         var seed = Random.Shared.NextInt64();
         if (dto.Seed is not null
@@ -36,7 +33,10 @@ public class RunService(
             return GenericResponse<GenerationRunDto>.Fail(400, "Поле seed должно быть целым числом.");
         }
 
-        var (brief, errors) = BriefFactory.CreateApartment(dto, await roomTypes.GetAllAsync(cancellationToken));
+        var types = await roomTypes.GetAllAsync(cancellationToken);
+        var (brief, errors) = dto.Mode == PlanMode.House
+            ? HouseBriefFactory.Create(dto, types, generator.Settings)
+            : BriefFactory.CreateApartment(dto, types);
         if (brief is null)
             return GenericResponse<GenerationRunDto>.Fail(400, [.. errors]);
 

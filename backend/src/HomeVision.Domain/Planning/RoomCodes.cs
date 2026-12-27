@@ -13,6 +13,10 @@ public static class RoomCodes
     public const string Hallway = "hallway";
     public const string Storage = "storage";
     public const string Wardrobe = "wardrobe";
+    public const string Hall = "hall";
+
+    /// <summary>Лестничная клетка. Её добавляет сервер, в справочнике такого типа нет.</summary>
+    public const string Stairs = "stairs";
 
     /// <summary>Общие комнаты: через них можно проходить в другие.</summary>
     public static readonly IReadOnlyList<string> Common = [KitchenLiving, Living, KitchenDining, Kitchen];
