@@ -5,8 +5,9 @@
 
 ## Текущий этап
 
-**Этапы 1 (геометрия), 2 (каркас API), 3 (база и Docker), 4 (квартира), 5 (пользователи), 6 (дом), 7 (помощник и фон) и 8 (маркетплейс) готовы: ПТ-01 — ПТ-36 проходят.** Этап 9 начинать только по команде автора.
-Этапы и критерии готовности — раздел 13 ТЗ. Следующий этап не начинать, пока не прошли тесты предыдущего.
+**Этапы 1 (геометрия), 2 (каркас API), 3 (база и Docker), 4 (квартира), 5 (пользователи), 6 (дом), 7 (помощник и фон), 8 (маркетплейс) и 9 (публикация) готовы.** ПТ-01 — ПТ-38 проходят, но ПТ-37 проверен только на этом компьютере, через Nginx с временным сертификатом: сервера и домена пока нет.
+Как опубликовать — [backend/README.md](backend/README.md).
+Этапы и критерии готовности — раздел 13 ТЗ.
 
 ## Команды
 
@@ -47,7 +48,7 @@ dotnet run --project src/HomeVision.WebApi --launch-profile http
 ```
 
 `ConnectionStrings:Redis` при таком запуске не нужен: без него кэш маркетплейса лежит в памяти. В Compose Redis запускается сам.
-`Gemini` и `Smtp` необязательны: без ключа помощник отвечает 503, без сервера письма ждут в очереди. Ещё есть `Smtp:Port` (587), `Smtp:UseTls` (true), `Smtp:UserName` и `Smtp:Password`.
+`Gemini`, `Smtp` и `Google` (`Google:ClientId`, `Google:ClientSecret`) необязательны: без настроек вход через Google отвечает 503, без ключа помощник отвечает 503, без сервера письма ждут в очереди. Ещё есть `Smtp:Port` (587), `Smtp:UseTls` (true), `Smtp:UserName` и `Smtp:Password`.
 `App:FrontendBaseUrl` обязателен, для разработки он задан в `appsettings.Development.json`.
 
 ### Тесты на PostgreSQL
@@ -59,7 +60,8 @@ dotnet run --project src/HomeVision.WebApi --launch-profile http
 
 ```text
 backend/
-├─ HomeVision.sln, Dockerfile, docker-compose.yml, docker-compose.dev.yml, .env.example
+├─ HomeVision.sln, Dockerfile, docker-compose.yml, docker-compose.dev.yml, .env.example, README.md
+├─ deploy/nginx.conf   сайт Nginx для сервера
 ├─ src/
 │  ├─ HomeVision.Domain/
 │  │  ├─ Entities/   сущности базы, без ссылок на EF Core
@@ -73,14 +75,14 @@ backend/
 │  │  ├─ Data/          AppDbContext, Configurations, Migrations, PlanSerializer, JsonColumnConverter, QueryExtensions (страницы)
 │  │  ├─ Repositories/
 │  │  ├─ Caching/       ListingCache: кэш маркетплейса в Redis
-│  │  ├─ Identity/      AppUser, AuthService, ProfileService, PasswordResetService, UserAdminService, JwtTokenService, StartupSeedService
+│  │  ├─ Identity/      AppUser, AuthService, ProfileService, ExternalLoginService, ExternalCodeService, PasswordResetService, UserAdminService, JwtTokenService, StartupSeedService
 │  │  ├─ Ai/            GeminiService, правила и схема ответа модели
 │  │  ├─ Email/         очередь писем, фоновая служба, отправка через MailKit
 │  │  └─ Jobs/          ночные задачи Quartz и ежедневный отчёт
 │  └─ HomeVision.WebApi/
 │     ├─ Controllers/  ApiControllerBase и контроллеры по версиям (V1)
 │     ├─ Middleware/   журнал запросов и обработка ошибок
-│     ├─ Extensions/   AddWebApi(): CORS, JWT, лимиты, версии, Swagger, формат ошибок
+│     ├─ Extensions/   AddGoogleLogin(), AddWebApi(): CORS, JWT, лимиты, версии, Swagger, формат ошибок
 │     └─ Program.cs    порядок конвейера из раздела 5.5 ТЗ
 └─ tests/   Domain.Tests, Application.Tests, Infrastructure.Tests, WebApi.Tests
 ```
@@ -204,6 +206,19 @@ backend/
 - Подтверждение автора записано в токене, поэтому после `PUT /admin/users/{id}/verification` автору нужно войти заново.
 - В `ListingWithAuthor` поле называется `Profile`, а не `Author`: иначе AutoMapper принимает `Author.Id` за `AuthorId`.
 
-## Отложено
+Согласовано с автором для этапа 9:
 
-- Этап 9: вход через Google.
+- Если почта занята учётной записью с паролем, вход через Google отвечает отказом. Метода привязки нет.
+- Сервера пока нет: публикация подготовлена и проверена локально.
+
+Добавлено при разработке этапа 9:
+
+- После Google браузер возвращается на страницу сайта `/external-login` с `code` или `error` (`email-taken`, `failed`, `unavailable`).
+- Google вызывает служебный адрес `/signin-google`, а он переадресует на `/auth/external/callback`. В консоли Google указывается именно `/signin-google`.
+- Человек узнаётся по Id Google, а не по почте. Почта, которую Google не подтвердил, не принимается.
+- У пользователя из Google нет пароля, задать его можно через сброс по почте.
+- `POST /auth/external/exchange` входит в общий лимит входа: 5 в минуту с адреса.
+- Сеть Compose задана явно (`10.77.0.0/24`): API доверяет заголовкам только с её шлюза `10.77.0.1`, оттуда приходят запросы Nginx. При смене сети менять оба адреса.
+- После изменения сети Compose нужен `docker compose down` (без `-v`), иначе контейнеры теряют имена друг друга.
+- `HTTPS_PORT=443` задаётся только на сервере: без него `UseHttpsRedirection` ничего не переадресует.
+- Тесты генератора работают с пределом 60 секунд: сбор покрытия замедляет код в несколько раз.

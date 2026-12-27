@@ -39,6 +39,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("App:FrontendBaseUrl", AllowedOrigin);
         builder.UseSetting("Smtp:Host", "");
         builder.UseSetting("Gemini:ApiKey", "");    // в User Secrets разработчика может лежать настоящий ключ
+        builder.UseSetting("Google:ClientId", "");
+        builder.UseSetting("Google:ClientSecret", "");
         // Полный перебор проверяют тесты генератора. Здесь одновременно идёт много запусков, и он упёрся бы в предел времени, если компьютер занят
         builder.UseSetting("Generator:MaxAttempts", "1000");
         builder.UseSetting("Generator:TimeLimitMs", "60000");

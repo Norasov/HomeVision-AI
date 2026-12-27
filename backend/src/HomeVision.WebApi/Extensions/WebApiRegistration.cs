@@ -31,7 +31,7 @@ public static class WebApiRegistration
         services.AddCorsPolicies(configuration);
         services.AddRequestLimits(configuration);
         services.AddTrustedProxies(configuration);
-        services.AddJwtAuthentication();
+        services.AddJwtAuthentication(configuration);
 
         services.AddApiVersioning(options =>
             {
@@ -140,9 +140,9 @@ public static class WebApiRegistration
         });
     }
 
-    private static void AddJwtAuthentication(this IServiceCollection services)
+    private static void AddJwtAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer().AddGoogleLogin(configuration);
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<JwtSettings>((options, settings) =>
             {

@@ -63,8 +63,7 @@ public class AuthService(
         }
 
         var userDto = await context.QueryUsers().SingleAsync(u => u.Id == user.Id, cancellationToken);
-        var (token, expiresAt) = tokens.Create(userDto);
-        return GenericResponse<LoginResponse>.Ok(new LoginResponse { Token = token, ExpiresAt = expiresAt, User = userDto });
+        return GenericResponse<LoginResponse>.Ok(tokens.Create(userDto));
     }
 
     private static GenericResponse<LoginResponse> WrongLogin() =>

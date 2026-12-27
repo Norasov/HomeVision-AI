@@ -102,3 +102,14 @@ public class SetVerificationDto
     [Required(ErrorMessage = "Поле isVerified обязательно.")]
     public bool? IsVerified { get; init; }
 }
+
+/// <summary>Человек, которого проверил Google. Key — его постоянный Id в Google.</summary>
+public record ExternalUserDto(string Key, string Email, string Name);
+
+/// <summary>Одноразовый код из адреса страницы, на которую вернулся браузер.</summary>
+public class ExchangeCodeDto
+{
+    [Required(ErrorMessage = "Поле code обязательно.")]
+    [MaxLength(100, ErrorMessage = "Поле code: не больше 100 символов.")]
+    public string? Code { get; init; }
+}

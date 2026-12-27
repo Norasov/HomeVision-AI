@@ -55,9 +55,22 @@ services:
       Smtp__Password: ${SMTP_PASSWORD:-}
       Smtp__From: ${SMTP_FROM:-}
       Gemini__ApiKey: ${GEMINI_API_KEY:-}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      # Nginx стоит на самом сервере, и его запросы приходят в контейнер с адреса шлюза сети (API-21)
+      ForwardedHeaders__KnownProxies__0: "10.77.0.1"
+      ASPNETCORE_HTTPS_PORT: ${HTTPS_PORT:-}
       AUTOMAPPER_LICENSE_KEY: ${AUTOMAPPER_LICENSE_KEY:-}
     ports:
       - "127.0.0.1:5000:8080"
 
 volumes:
   postgres_data:
+
+# Адрес шлюза должен быть известен заранее, поэтому сеть задана явно
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+          gateway: 10.77.0.1

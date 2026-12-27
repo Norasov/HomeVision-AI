@@ -9,6 +9,9 @@ namespace HomeVision.Application.Tests.Generation;
 
 public class PlanGeneratorTests
 {
+    // Больше рабочих 10 секунд: при сборе покрытия код работает в несколько раз медленнее
+    private const int TimeLimitMs = 60_000;
+
     private static readonly IPlanRule[] Rules =
         [new BoundsRule(), new RequiredRoomsRule(), new RoomSizeRule(), new AccessRule(), new PrivacyRule(), new WindowRule()];
 
@@ -20,7 +23,7 @@ public class PlanGeneratorTests
         var brief = TestBriefs.FromArea(65);
 
         // Act
-        var result = Generate(brief, seed: 1, new GenerationSettings());
+        var result = Generate(brief, seed: 1, new GenerationSettings { TimeLimitMs = TimeLimitMs });
 
         // Assert
         Assert.Equal(GenerationRunStatus.Success, result.Status);
@@ -39,7 +42,7 @@ public class PlanGeneratorTests
         var expected = Generate(brief, seed: 8412093345120);
 
         // Act
-        var actual = Generate(brief, seed: 8412093345120, new GenerationSettings { MaxAttempts = 1000, Parallelism = parallelism });
+        var actual = Generate(brief, seed: 8412093345120, new GenerationSettings { MaxAttempts = 1000, TimeLimitMs = TimeLimitMs, Parallelism = parallelism });
 
         // Assert
         Assert.NotEmpty(actual.Variants);
@@ -222,7 +225,7 @@ public class PlanGeneratorTests
     }
 
     private static GenerationResult Generate(Brief brief, long seed, GenerationSettings? settings = null) =>
-        new PlanGenerator([new TemplateLayoutStrategy()], Rules, settings ?? new GenerationSettings { MaxAttempts = 1000 })
+        new PlanGenerator([new TemplateLayoutStrategy()], Rules, settings ?? new GenerationSettings { MaxAttempts = 1000, TimeLimitMs = TimeLimitMs })
             .Generate(brief, seed, CancellationToken.None);
 
     /// <summary>Полное содержимое плана одной строкой: стены, проёмы и помещения.</summary>

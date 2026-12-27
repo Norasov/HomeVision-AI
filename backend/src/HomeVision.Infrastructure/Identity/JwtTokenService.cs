@@ -9,7 +9,7 @@ namespace HomeVision.Infrastructure.Identity;
 
 public class JwtTokenService(JwtSettings settings) : IJwtTokenService
 {
-    public (string Token, DateTime ExpiresAt) Create(UserDto user)
+    public LoginResponse Create(UserDto user)
     {
         var expiresAt = DateTime.UtcNow.AddMinutes(settings.ExpireMinutes);
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -27,6 +27,6 @@ public class JwtTokenService(JwtSettings settings) : IJwtTokenService
                 .. user.Roles.Select(role => new Claim(ClaimTypes.Role, role))
             ])
         });
-        return (token, expiresAt);
+        return new LoginResponse { Token = token, ExpiresAt = expiresAt, User = user };
     }
 }
