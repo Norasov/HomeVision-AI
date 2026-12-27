@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HomeVision.Application.Test
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HomeVision.WebApi.Tests", "tests\HomeVision.WebApi.Tests\HomeVision.WebApi.Tests.csproj", "{18A115B4-A853-42BF-883B-95DB21BE122F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HomeVision.Infrastructure.Tests", "tests\HomeVision.Infrastructure.Tests\HomeVision.Infrastructure.Tests.csproj", "{4971C200-76D1-48D5-BE45-1C19A62A447F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -115,6 +117,18 @@ Global
 		{18A115B4-A853-42BF-883B-95DB21BE122F}.Release|x64.Build.0 = Release|Any CPU
 		{18A115B4-A853-42BF-883B-95DB21BE122F}.Release|x86.ActiveCfg = Release|Any CPU
 		{18A115B4-A853-42BF-883B-95DB21BE122F}.Release|x86.Build.0 = Release|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Debug|x64.Build.0 = Debug|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Debug|x86.Build.0 = Debug|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Release|x64.ActiveCfg = Release|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Release|x64.Build.0 = Release|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Release|x86.ActiveCfg = Release|Any CPU
+		{4971C200-76D1-48D5-BE45-1C19A62A447F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,5 +141,6 @@ Global
 		{9CF89A7A-D906-4F9F-B1AD-1F5EA9246948} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{060DEE72-8403-488C-BFB6-B422F4532ECD} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{18A115B4-A853-42BF-883B-95DB21BE122F} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{4971C200-76D1-48D5-BE45-1C19A62A447F} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

@@ -1,14 +1,19 @@
 using HomeVision.Application;
 using HomeVision.Application.Responses;
+using HomeVision.Infrastructure;
 using HomeVision.WebApi.Extensions;
 using HomeVision.WebApi.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication(builder.Configuration["AUTOMAPPER_LICENSE_KEY"]);
+builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddWebApi(builder.Configuration);
 
 var app = builder.Build();
+
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+    await app.Services.MigrateDatabaseAsync();
 
 // Порядок обязателен, раздел 5.5 ТЗ
 app.UseForwardedHeaders();                        // настоящий адрес и https за Nginx

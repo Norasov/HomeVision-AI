@@ -4,14 +4,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HomeVision.Application.Tests;
 
-public class PlanProfileTests
+public class MappingTests
 {
     // API-12
     [Fact]
-    public void AssertConfigurationIsValid_PlanProfile_HasNoUnmappedFields()
+    public void AssertConfigurationIsValid_AllProfiles_HaveNoUnmappedFields()
     {
         // Arrange
-        var configuration = new MapperConfiguration(c => c.AddProfile<PlanProfile>(), NullLoggerFactory.Instance);
+        var configuration = new MapperConfiguration(
+            c => c.AddMaps(typeof(PlanProfile).Assembly), NullLoggerFactory.Instance);
 
         // Act
         var exception = Record.Exception(configuration.AssertConfigurationIsValid);

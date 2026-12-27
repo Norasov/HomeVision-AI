@@ -1,13 +1,18 @@
 using System.Collections.Concurrent;
+using HomeVision.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace HomeVision.WebApi.Tests;
 
-/// <summary>Запускает настоящий конвейер API в памяти. Добавляет тестовый контроллер и собирает журнал.</summary>
+/// <summary>Запускает настоящий конвейер API в памяти, вместо PostgreSQL — EF InMemory. Добавляет тестовый контроллер и собирает журнал.</summary>
 public class ApiFactory : WebApplicationFactory<Program>
 {
     public const string AllowedOrigin = "https://frontend.test";
@@ -17,9 +22,24 @@ public class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Cors:Origins:0", AllowedOrigin);
+        builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=unused");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
-            services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly));
+        {
+            services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly);
+
+            var databaseName = Guid.NewGuid().ToString();
+            services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
+            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(databaseName));
+        });
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        using var scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+        return host;
     }
 }
 

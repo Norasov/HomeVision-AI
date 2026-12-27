@@ -5,7 +5,7 @@
 
 ## Текущий этап
 
-**Этапы 1 (геометрия) и 2 (каркас API) готовы: ПТ-01 — ПТ-09 проходят.** Этап 3 начинать только по команде автора.
+**Этапы 1 (геометрия), 2 (каркас API) и 3 (база и Docker) готовы: ПТ-01 — ПТ-11 проходят.** Этап 4 начинать только по команде автора.
 Этапы и критерии готовности — раздел 13 ТЗ. Следующий этап не начинать, пока не прошли тесты предыдущего.
 
 ## Команды
@@ -18,32 +18,58 @@ dotnet test
 dotnet test --filter "FullyQualifiedName~ControlApartmentTests"
 dotnet test --collect:"XPlat Code Coverage"
 dotnet format --verify-no-changes
+dotnet tool restore
+dotnet ef migrations add ИмяМиграции --project src/HomeVision.Infrastructure --output-dir Data/Migrations
+```
+
+### Запуск
+
+Скопировать `.env.example` в `.env`, задать `POSTGRES_PASSWORD`, затем:
+
+```powershell
+docker compose up --build
+```
+
+Swagger: http://localhost:5000/swagger. Миграции применяются при запуске.
+Без контейнера API: поднять только базу через `docker-compose.dev.yml` (порт 55432) и записать строку подключения в User Secrets:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=55432;Database=homevision;Username=homevision;Password=ПАРОЛЬ" --project src/HomeVision.WebApi
+dotnet user-secrets set "Database:MigrateOnStartup" "true" --project src/HomeVision.WebApi
 dotnet run --project src/HomeVision.WebApi --launch-profile http
 ```
 
-Swagger в режиме разработки: http://localhost:5085/swagger
+### Тесты на PostgreSQL
+
+`PostgresTests` пропускаются, пока не задана переменная `HOMEVISION_TEST_DB` со строкой подключения к серверу.
+Тесты создают отдельную базу `homevision_test_…` и удаляют её.
 
 ## Структура
 
 ```text
 backend/
-├─ HomeVision.sln
+├─ HomeVision.sln, Dockerfile, docker-compose.yml, docker-compose.dev.yml, .env.example
 ├─ src/
 │  ├─ HomeVision.Domain/
+│  │  ├─ Entities/   сущности базы, без ссылок на EF Core
 │  │  ├─ Planning/   план, этаж, стены, проёмы, помещения, Result, контрольная квартира
 │  │  └─ Geometry/   пересечение стен, поиск областей, контуры и площади
-│  ├─ HomeVision.Application/     DTOs, Responses, Mapping, Services, AddApplication()
-│  ├─ HomeVision.Infrastructure/  пока пустой, база появится на этапе 3
+│  ├─ HomeVision.Application/     DTOs, Responses, Interfaces, Mapping, Services, AddApplication()
+│  ├─ HomeVision.Infrastructure/
+│  │  ├─ Data/          AppDbContext, Configurations, Migrations, PlanSerializer
+│  │  ├─ Repositories/
+│  │  └─ Identity/      AppUser
 │  └─ HomeVision.WebApi/
 │     ├─ Controllers/  ApiControllerBase и контроллеры по версиям (V1)
 │     ├─ Middleware/   журнал запросов и обработка ошибок
 │     ├─ Extensions/   AddWebApi(): CORS, лимиты, версии, Swagger, формат ошибок
 │     └─ Program.cs    порядок конвейера из раздела 5.5 ТЗ
-└─ tests/   Domain.Tests, Application.Tests, WebApi.Tests
+└─ tests/   Domain.Tests, Application.Tests, Infrastructure.Tests, WebApi.Tests
 ```
 
 `Domain` ни на что не ссылается, `Application` — только на `Domain`, `Infrastructure` — на `Application`.
-`WebApi.Tests` запускают настоящий конвейер в памяти через `ApiFactory`.
+`WebApi.Tests` запускают настоящий конвейер через `ApiFactory`, вместо PostgreSQL там EF InMemory.
 
 ## Правила
 
@@ -56,6 +82,7 @@ backend/
 - Тесты: `Метод_Сценарий_Результат`, внутри Arrange, Act, Assert. Сначала падающий тест, потом код.
 - Если тест не проходит, исправлять код. Ожидаемые значения из ТЗ не менять.
 - Ответ API с телом — всегда `GenericResponse`, HTTP-статус берётся из `Code`. Контроллеры наследуют `ApiControllerBase`.
+- Схема базы меняется только миграциями, правила задаются только через Fluent API. Готовые миграции не править.
 - SOLID и KISS, без классов «на будущее».
 - Ключи и пароли не попадают в код и Git. На GitHub ничего не отправлять без просьбы автора.
 
@@ -74,10 +101,13 @@ backend/
 - Коды типов помещений: `kitchenLiving`, `bedroom`, `children`, `hallway`, `bathroom`, а также `living` из ТЗ. Они же пойдут в `room_types`.
 - Желаемые площади контрольной квартиры: 26, 10, 15, 7 и 5 м².
 - `POST /runs` до этапа 4 проверяет только `mode` и отвечает временным 501.
+- Остальные коды: `kitchenDining`, `kitchen`, `storage`, `wardrobe`, `corridor`, `hall`. У коридора и холла минимальная площадь 0: в ТЗ её нет.
+- Площади по умолчанию в `room_types` взяты из приложений А и Б, для кухни и коридора — 10 и 6 м².
+- Перечисления хранятся в базе словами. План в `jsonb` хранится без вычисленных площадей.
 
 ## Отложено
 
-- Этап 3: `AddInfrastructure()` и `Infrastructure.Tests`, список остальных кодов типов комнат.
-- Этап 4: остальные поля анкеты. Для квартиры они в ТЗ не описаны, их надо согласовать.
-- Этап 5: `UseAuthentication`, `UseAuthorization`, ответы 401 и 403, `PagedResponse`.
+- Этап 4: типы для JSON-полей `GenerationRun` и `ProjectVersion.Brief` (сейчас это `string` в столбцах `jsonb`), остальные поля анкеты. Для квартиры они в ТЗ не описаны, их надо согласовать.
+- Этап 5: `PUT /room-types/{id}` вместе с кэшем справочника, `UseAuthentication`, `UseAuthorization`, ответы 401 и 403, `PagedResponse`.
 - Этап 6: поля `site` и `stairs` в `PlanDto` (в примере из раздела 5.8 они есть).
+- Этап 7: таблица `DataProtectionKeys`. Этап 8: Redis в Compose. Переменные JWT и Gemini добавляются в Compose вместе со своими этапами.

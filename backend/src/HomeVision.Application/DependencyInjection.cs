@@ -13,8 +13,10 @@ public static class DependencyInjection
         {
             c.LicenseKey = autoMapperLicenseKey;
             c.AddProfile<PlanProfile>();
+            c.AddProfile<RoomTypeProfile>();
         });
         services.AddScoped<IDemoService, DemoService>();
+        services.AddScoped<IRoomTypeService, RoomTypeService>();
         return services;
     }
 }

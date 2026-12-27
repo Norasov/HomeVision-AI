@@ -161,18 +161,20 @@ public class PipelineTests
     }
 
     // Б-26
-    [Fact]
-    public void Start_WithoutCorsOrigins_FailsAndNamesSetting()
+    [Theory]
+    [InlineData("ConnectionStrings:DefaultConnection", "Host=unused", "Cors:Origins")]
+    [InlineData("Cors:Origins:0", ApiFactory.AllowedOrigin, "ConnectionStrings:DefaultConnection")]
+    public void Start_WithoutRequiredSetting_FailsAndNamesIt(string givenKey, string givenValue, string missingKey)
     {
         // Arrange
         using var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(b => b.UseEnvironment("Production"));
+            .WithWebHostBuilder(b => b.UseEnvironment("Production").UseSetting(givenKey, givenValue));
 
         // Act
         var exception = Record.Exception(() => factory.CreateClient());
 
         // Assert
-        Assert.Contains("Cors:Origins", exception?.Message);
+        Assert.Contains(missingKey, exception?.Message);
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string path, string origin)
