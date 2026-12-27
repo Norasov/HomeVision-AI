@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace HomeVision.WebApi.Controllers.V1;
 
 [ApiVersion("1.0")]
-public class AuthController(IAuthService authService) : ApiControllerBase
+public class AuthController(IAuthService authService, IPasswordResetService passwordResetService) : ApiControllerBase
 {
     /// <summary>Регистрация. Новый пользователь получает роль Customer.</summary>
     [HttpPost("register")]
@@ -22,6 +22,18 @@ public class AuthController(IAuthService authService) : ApiControllerBase
     [EnableRateLimiting(WebApiRegistration.LoginPolicy)]
     public async Task<ActionResult<GenericResponse<LoginResponse>>> Login(LoginDto dto, CancellationToken cancellationToken) =>
         ToResponse(await authService.LoginAsync(dto, cancellationToken));
+
+    /// <summary>Письмо со ссылкой для сброса пароля. Ответ одинаковый для известной и неизвестной почты.</summary>
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting(WebApiRegistration.LoginPolicy)]
+    public async Task<ActionResult<GenericResponse<object?>>> ForgotPassword(ForgotPasswordDto dto, CancellationToken cancellationToken) =>
+        ToResponse(await passwordResetService.RequestAsync(dto, cancellationToken));
+
+    /// <summary>Новый пароль по ссылке из письма. Ссылка действует 1 час и срабатывает один раз.</summary>
+    [HttpPost("reset-password")]
+    [EnableRateLimiting(WebApiRegistration.LoginPolicy)]
+    public async Task<ActionResult<GenericResponse<object?>>> ResetPassword(ResetPasswordDto dto) =>
+        ToResponse(await passwordResetService.ResetAsync(dto));
 
     /// <summary>Данные вошедшего пользователя и его роли.</summary>
     [HttpGet("me")]

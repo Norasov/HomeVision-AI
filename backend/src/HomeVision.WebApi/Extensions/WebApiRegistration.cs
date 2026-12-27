@@ -21,6 +21,7 @@ public static class WebApiRegistration
     public const string PublicReadPolicy = "PublicRead";
     public const string GenerationPolicy = "Generation";
     public const string LoginPolicy = "Login";
+    public const string AssistantPolicy = "Assistant";
 
     public static IServiceCollection AddWebApi(this IServiceCollection services, IConfiguration configuration)
     {
@@ -125,6 +126,7 @@ public static class WebApiRegistration
 
             AddPerMinute(GenerationPolicy, "RateLimits:GenerationPerMinute", 10);
             AddPerMinute(LoginPolicy, "RateLimits:LoginPerMinute", 5);
+            AddPerMinute(AssistantPolicy, "RateLimits:AssistantPerMinute", 10);
 
             void AddPerMinute(string policy, string setting, int defaultLimit)
             {

@@ -2,12 +2,13 @@ using System.Text.RegularExpressions;
 using HomeVision.Domain.Entities;
 using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace HomeVision.Infrastructure.Data;
 
-public partial class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
+public partial class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options), IDataProtectionKeyContext
 {
     public DbSet<AuthorProfile> AuthorProfiles => Set<AuthorProfile>();
     public DbSet<RoomType> RoomTypes => Set<RoomType>();
@@ -19,6 +20,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : Iden
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<EmailMessage> EmailMessages => Set<EmailMessage>();
     public DbSet<UsageReport> UsageReports => Set<UsageReport>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

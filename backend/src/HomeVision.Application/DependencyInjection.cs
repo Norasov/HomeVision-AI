@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IRoomTypeService, RoomTypeService>();
         services.AddScoped<IRunService, RunService>();
         services.AddScoped<IProjectService, ProjectService>();
+        services.AddScoped<IAssistantService, AssistantService>();
 
         // У генератора, стратегий и проверок нет состояния, поэтому один экземпляр на приложение
         services.AddSingleton(generationSettings);

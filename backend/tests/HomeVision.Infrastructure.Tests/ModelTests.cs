@@ -25,6 +25,7 @@ public class ModelTests
     [InlineData("listing_tags", "listings_id,tags_id")]
     [InlineData("access_requests", "listing_id,buyer_id,status,message,created_at,decided_at")]
     [InlineData("email_messages", "id,to,subject,body,is_sent,attempts,next_attempt_at,last_error,created_at,sent_at")]
+    [InlineData("DataProtectionKeys", "id,friendly_name,xml")]
     [InlineData("usage_reports", "id,date,runs,succeeded,conflicts,not_found,average_duration_ms,new_projects")]
     public void Model_Table_HasColumnsFromSpecification(string table, string columns)
     {

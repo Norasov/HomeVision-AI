@@ -35,8 +35,12 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Password", UserPassword);
         builder.UseSetting("RateLimits:LoginPerMinute", "1000");
-        // Полный перебор проверяют тесты генератора. Здесь одновременно идёт много запусков, и он упёрся бы в предел времени
+        builder.UseSetting("App:FrontendBaseUrl", AllowedOrigin);
+        builder.UseSetting("Smtp:Host", "");
+        builder.UseSetting("Gemini:ApiKey", "");    // в User Secrets разработчика может лежать настоящий ключ
+        // Полный перебор проверяют тесты генератора. Здесь одновременно идёт много запусков, и он упёрся бы в предел времени, если компьютер занят
         builder.UseSetting("Generator:MaxAttempts", "1000");
+        builder.UseSetting("Generator:TimeLimitMs", "60000");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {

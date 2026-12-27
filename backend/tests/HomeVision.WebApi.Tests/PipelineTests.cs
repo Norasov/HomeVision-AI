@@ -165,6 +165,9 @@ public class PipelineTests
     [InlineData("ConnectionStrings:DefaultConnection", null, "ConnectionStrings:DefaultConnection")]
     [InlineData("Jwt:Key", null, "Jwt:Key")]
     [InlineData("Jwt:Key", "31-bytes-is-one-less-than-neede", "Jwt:Key")]
+    [InlineData("App:FrontendBaseUrl", null, "App:FrontendBaseUrl")]
+    [InlineData("App:FrontendBaseUrl", "homevision.test", "App:FrontendBaseUrl")]
+    [InlineData("Smtp:Host", "smtp.homevision.test", "Smtp:From")]
     [InlineData("Admin:Password", null, "Admin:Password")]
     [InlineData("Admin:Password", "short", "Admin:Password")]
     public void Start_InvalidRequiredSetting_FailsAndNamesIt(string key, string? value, string expected)

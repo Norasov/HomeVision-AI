@@ -31,6 +31,27 @@ public class LoginDto
     public string? Password { get; init; }
 }
 
+public class ForgotPasswordDto
+{
+    [Required(ErrorMessage = "Поле email обязательно.")]
+    [MaxLength(254, ErrorMessage = "Поле email: не больше 254 символов.")]
+    public string? Email { get; init; }
+}
+
+/// <summary>userId и token приходят в ссылке из письма.</summary>
+public class ResetPasswordDto
+{
+    [Required(ErrorMessage = "Поле userId обязательно.")]
+    public string? UserId { get; init; }
+
+    [Required(ErrorMessage = "Поле token обязательно.")]
+    public string? Token { get; init; }
+
+    [Required(ErrorMessage = "Поле newPassword обязательно.")]
+    [MaxLength(100, ErrorMessage = "Поле newPassword: не больше 100 символов.")]
+    public string? NewPassword { get; init; }
+}
+
 public class LoginResponse
 {
     public string Token { get; init; } = "";

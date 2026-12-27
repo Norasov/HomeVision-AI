@@ -21,5 +21,12 @@ public class RussianIdentityErrorDescriber : IdentityErrorDescriber
 
     public override IdentityError DuplicateUserName(string userName) => Create(nameof(DuplicateUserName), EmailTaken);
 
+    public override IdentityError InvalidToken() =>
+        Create(nameof(InvalidToken), "Ссылка недействительна или устарела. Запросите новую.");
+
+    /// <summary>Два запроса одновременно меняют одного пользователя, второй опоздал.</summary>
+    public override IdentityError ConcurrencyFailure() =>
+        Create(nameof(ConcurrencyFailure), "Данные уже изменены. Повторите действие.");
+
     private static IdentityError Create(string code, string description) => new() { Code = code, Description = description };
 }

@@ -15,4 +15,9 @@ public class GenerationRunRepository(AppDbContext context) : IGenerationRunRepos
 
     public Task<GenerationRun?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         context.GenerationRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public Task<int> DeleteUnusedAsync(DateTime createdBefore, CancellationToken cancellationToken) =>
+        context.GenerationRuns
+            .Where(r => r.CreatedAt < createdBefore && !context.ProjectVersions.Any(v => v.RunId == r.Id))
+            .ExecuteDeleteAsync(cancellationToken);
 }

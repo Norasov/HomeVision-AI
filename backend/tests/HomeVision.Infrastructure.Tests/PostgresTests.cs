@@ -3,6 +3,7 @@ using HomeVision.Domain.Entities;
 using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Data;
 using HomeVision.Infrastructure.Identity;
+using HomeVision.Infrastructure.Jobs;
 using HomeVision.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -289,6 +290,51 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
             copy.Revision++;
             return repository;
         }
+    }
+
+    // CleanupRunsJob: ExecuteDelete есть только у настоящей базы
+    [PostgresFact]
+    public async Task DeleteUnused_OldRuns_KeepsNewAndReferenced()
+    {
+        // Arrange
+        var limit = DateTime.UtcNow.AddDays(-7);
+        var old = TestRuns.Create(GenerationRunStatus.Success, 1, limit.AddMinutes(-1));
+        var used = TestRuns.Create(GenerationRunStatus.Success, 1, limit.AddDays(-30));
+        var recent = TestRuns.Create(GenerationRunStatus.Success, 1, limit.AddMinutes(1));
+        var project = CreateProject();
+        project.Versions[0].Run = used;
+        await SaveAsync(old, recent, project);
+        await using var context = database.CreateContext();
+
+        // Act
+        var deleted = await new GenerationRunRepository(context).DeleteUnusedAsync(limit, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, deleted);
+        var ids = await context.GenerationRuns.Select(r => r.Id).ToListAsync();
+        Assert.DoesNotContain(old.Id, ids);
+        Assert.Contains(used.Id, ids);
+        Assert.Contains(recent.Id, ids);
+    }
+
+    // Ф-04: группировка и среднее выполняются запросом SQL
+    [PostgresFact]
+    public async Task CreateReport_Twice_KeepsOneRow()
+    {
+        // Arrange
+        var date = new DateOnly(2020, 1, 2);
+        var noon = date.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+        await SaveAsync(TestRuns.Create(GenerationRunStatus.Success, 100, noon), TestRuns.Create(GenerationRunStatus.Conflict, 301, noon));
+        await using var context = database.CreateContext();
+        var service = new UsageReportService(context);
+
+        // Act
+        await service.CreateAsync(date, CancellationToken.None);
+        await service.CreateAsync(date, CancellationToken.None);
+
+        // Assert
+        var report = await context.UsageReports.SingleAsync(r => r.Date == date);
+        Assert.Equal((2, 1, 1, 0, 200L), (report.Runs, report.Succeeded, report.Conflicts, report.NotFound, report.AverageDurationMs));
     }
 
     private async Task SaveAsync(params object[] entities)

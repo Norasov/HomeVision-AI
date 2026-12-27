@@ -1,12 +1,17 @@
 using HomeVision.Application.Interfaces;
+using HomeVision.Infrastructure.Ai;
 using HomeVision.Infrastructure.Data;
+using HomeVision.Infrastructure.Email;
 using HomeVision.Infrastructure.Identity;
+using HomeVision.Infrastructure.Jobs;
 using HomeVision.Infrastructure.Repositories;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Quartz;
 
 namespace HomeVision.Infrastructure;
 
@@ -24,6 +29,9 @@ public static class DependencyInjection
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddMemoryCache();
         services.AddUsers(JwtSettings.Read(configuration));
+        services.AddAssistant(configuration);
+        services.AddEmail(configuration);
+        services.AddNightJobs();
         return services;
     }
 
@@ -48,13 +56,50 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<AppDbContext>()
             .AddSignInManager()
             .AddPasswordValidator<LetterPasswordValidator>()
-            .AddErrorDescriber<RussianIdentityErrorDescriber>();
+            .AddErrorDescriber<RussianIdentityErrorDescriber>()
+            .AddDefaultTokenProviders();
+        services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));    // Б-20
+
+        // Этими ключами защищены ссылки из писем. В базе они переживают пересоздание контейнера (Б-22)
+        services.AddDataProtection().SetApplicationName("HomeVision").PersistKeysToDbContext<AppDbContext>();
 
         services.AddSingleton(jwtSettings);
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserAdminService, UserAdminService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddHostedService<StartupSeedService>();
+    }
+
+    private static void AddAssistant(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(new GeminiSettings(configuration["Gemini:ApiKey"] ?? "", configuration["Gemini:Model"] ?? ""));
+        services.AddHttpClient<IAiService, GeminiService>(client => client.Timeout = TimeSpan.FromSeconds(15));    // ИИ-08
+    }
+
+    private static void AddEmail(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(SmtpSettings.Read(configuration));
+        services.AddSingleton(FrontendSettings.Read(configuration));
+        services.AddScoped<IEmailSender, MailKitEmailSender>();
+        services.AddScoped<EmailQueue>();
+        services.AddHostedService<EmailSenderWorker>();
+    }
+
+    /// <summary>Ночные задачи Quartz. Расписание — в UTC (Ф-05).</summary>
+    private static void AddNightJobs(this IServiceCollection services)
+    {
+        services.AddScoped<IUsageReportService, UsageReportService>();
+        services.AddQuartz(quartz =>
+        {
+            AddJob<CleanupRunsJob>("0 0 2 * * ?");
+            AddJob<UsageReportJob>("0 30 2 * * ?");
+
+            void AddJob<T>(string cron) where T : IJob => quartz.ScheduleJob<T>(trigger => trigger
+                .WithIdentity(typeof(T).Name)
+                .WithCronSchedule(cron, schedule => schedule.InTimeZone(TimeZoneInfo.Utc)));
+        });
+        services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
     }
 
     /// <summary>Применяет миграции при запуске (БД-08). Без базы приложение не стартует.</summary>
