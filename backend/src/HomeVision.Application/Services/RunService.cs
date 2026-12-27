@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using System.Globalization;
+using AutoMapper;
+using HomeVision.Application.DTOs;
+using HomeVision.Application.Generation;
+using HomeVision.Application.Interfaces;
+using HomeVision.Application.Responses;
+using HomeVision.Domain.Entities;
+using HomeVision.Domain.Planning;
+using Microsoft.Extensions.Logging;
+
+namespace HomeVision.Application.Services;
+
+public interface IRunService
+{
+    Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, CancellationToken cancellationToken);
+
+    Task<GenericResponse<GenerationRunDto>> GetAsync(Guid id, CancellationToken cancellationToken);
+}
+
+/// <summary>Проверяет анкету, запускает генератор и сохраняет результат.</summary>
+public class RunService(
+    IGenerationRunRepository runs, IRoomTypeRepository roomTypes, IPlanGenerator generator,
+    IMapper mapper, ILogger<RunService> logger) : IRunService
+{
+    public async Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, CancellationToken cancellationToken)
+    {
+        if (dto.Mode == PlanMode.House)
+            return GenericResponse<GenerationRunDto>.Fail(501, "Генератор домов ещё не готов.");
+
+        // Случайный seed сохраняется, поэтому и такой запуск можно повторить
+        var seed = Random.Shared.NextInt64();
+        if (dto.Seed is not null
+            && !long.TryParse(dto.Seed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out seed))
+        {
+            return GenericResponse<GenerationRunDto>.Fail(400, "Поле seed должно быть целым числом.");
+        }
+
+        var (brief, errors) = BriefFactory.CreateApartment(dto, await roomTypes.GetAllAsync(cancellationToken));
+        if (brief is null)
+            return GenericResponse<GenerationRunDto>.Fail(400, [.. errors]);
+
+        var startedAt = Stopwatch.GetTimestamp();
+        var result = generator.Generate(brief, seed, cancellationToken);
+        var run = new GenerationRun
+        {
+            Brief = brief,
+            Settings = generator.Settings,
+            Seed = seed,
+            GeneratorVersion = PlanGenerator.Version,
+            TemplatesVersion = TemplateLayoutStrategy.TemplatesVersion,
+            Status = result.Status,
+            IsInterrupted = result.IsInterrupted,
+            Variants = result.Variants,
+            Conflicts = result.Conflicts,
+            Rejections = result.Rejections,
+            Attempts = result.Attempts,
+            DurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds
+        };
+        await runs.AddAsync(run, cancellationToken);
+
+        logger.LogInformation("Run {RunId} finished: {Status} in {DurationMs} ms", run.Id, run.Status, run.DurationMs);
+        foreach (var rejection in result.Rejections)
+            logger.LogDebug("Run {RunId}: {Count} candidates rejected by {Rule}", run.Id, rejection.Count, rejection.Code);
+
+        return ToResponse(run);
+    }
+
+    public async Task<GenericResponse<GenerationRunDto>> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        await runs.FindAsync(id, cancellationToken) is { } run
+            ? ToResponse(run)
+            : GenericResponse<GenerationRunDto>.Fail(404, "Запуск не найден.");
+
+    /// <summary>Противоречие и пустой результат — это ответы программы, а не сбой, поэтому код всегда 200.</summary>
+    private GenericResponse<GenerationRunDto> ToResponse(GenerationRun run) => GenericResponse<GenerationRunDto>.Ok(
+        mapper.Map<GenerationRunDto>(run),
+        run.Status switch
+        {
+            GenerationRunStatus.Conflict => "Условия противоречат друг другу",
+            GenerationRunStatus.NotFound => "Подходящая планировка не найдена",
+            _ => "Success"
+        });
+}

@@ -1,12 +1,15 @@
 using HomeVision.Application;
 using HomeVision.Application.Responses;
+using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure;
 using HomeVision.WebApi.Extensions;
 using HomeVision.WebApi.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddApplication(builder.Configuration["AUTOMAPPER_LICENSE_KEY"]);
+builder.Services.AddApplication(
+    builder.Configuration.GetSection("Generator").Get<GenerationSettings>() ?? new GenerationSettings(),
+    builder.Configuration["AUTOMAPPER_LICENSE_KEY"]);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddWebApi(builder.Configuration);
 

@@ -8,9 +8,11 @@ public sealed record RoomArea(Room Room, Contour Contour)
     public long AreaMm2 => Contour.AreaMm2;
 }
 
-/// <summary>Площади этажа в мм². TotalMm2 — всё внутри наружных стен.</summary>
-public sealed record FloorAreas(IReadOnlyList<RoomArea> Rooms, long TotalMm2)
+/// <summary>Площади этажа в мм². Outline — внутренний контур вдоль наружных стен.</summary>
+public sealed record FloorAreas(IReadOnlyList<RoomArea> Rooms, Contour Outline)
 {
+    public long TotalMm2 => Outline.AreaMm2;
+
     public long RoomsMm2 => Rooms.Sum(r => r.AreaMm2);
 
     public long PartitionsMm2 => TotalMm2 - RoomsMm2;
@@ -45,7 +47,7 @@ public static class AreaCalculator
             areas.Add(new RoomArea(room, region));
         }
 
-        return Result<FloorAreas>.Ok(new FloorAreas(areas, outline.AreaMm2));
+        return Result<FloorAreas>.Ok(new FloorAreas(areas, outline));
 
         static Result<FloorAreas> Fail(string message) => Result<FloorAreas>.Fail("Г-15", message);
     }

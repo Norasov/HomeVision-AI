@@ -5,8 +5,10 @@ namespace HomeVision.Application.DTOs;
 /// <summary>План для браузера, формат описан в разделе 5.8 ТЗ. Длины в мм, площади в мм².</summary>
 public class PlanDto
 {
+    public const int CurrentSchemaVersion = 1;
+
     /// <summary>Версия формата: увеличивается при несовместимом изменении.</summary>
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; } = CurrentSchemaVersion;
     public PlanMode Mode { get; init; }
     public IReadOnlyList<FloorDto> Floors { get; init; } = [];
 }

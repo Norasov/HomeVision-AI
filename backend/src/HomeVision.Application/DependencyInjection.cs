@@ -1,5 +1,8 @@
+using HomeVision.Application.Generation;
 using HomeVision.Application.Mapping;
 using HomeVision.Application.Services;
+using HomeVision.Domain.Planning;
+using HomeVision.Domain.Rules;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HomeVision.Application;
@@ -7,16 +10,32 @@ namespace HomeVision.Application;
 public static class DependencyInjection
 {
     /// <summary>Регистрирует слой Application. Без ключа AutoMapper работает, но пишет предупреждение в журнал.</summary>
-    public static IServiceCollection AddApplication(this IServiceCollection services, string? autoMapperLicenseKey = null)
+    public static IServiceCollection AddApplication(
+        this IServiceCollection services, GenerationSettings generationSettings, string? autoMapperLicenseKey = null)
     {
         services.AddAutoMapper(c =>
         {
             c.LicenseKey = autoMapperLicenseKey;
             c.AddProfile<PlanProfile>();
             c.AddProfile<RoomTypeProfile>();
+            c.AddProfile<GenerationProfile>();
+            c.AddProfile<ProjectProfile>();
         });
         services.AddScoped<IDemoService, DemoService>();
         services.AddScoped<IRoomTypeService, RoomTypeService>();
+        services.AddScoped<IRunService, RunService>();
+        services.AddScoped<IProjectService, ProjectService>();
+
+        // У генератора, стратегий и проверок нет состояния, поэтому один экземпляр на приложение
+        services.AddSingleton(generationSettings);
+        services.AddSingleton<IPlanGenerator, PlanGenerator>();
+        services.AddSingleton<ILayoutStrategy, TemplateLayoutStrategy>();
+        services.AddSingleton<IPlanRule, BoundsRule>();
+        services.AddSingleton<IPlanRule, RequiredRoomsRule>();
+        services.AddSingleton<IPlanRule, RoomSizeRule>();
+        services.AddSingleton<IPlanRule, AccessRule>();
+        services.AddSingleton<IPlanRule, PrivacyRule>();
+        services.AddSingleton<IPlanRule, WindowRule>();
         return services;
     }
 }

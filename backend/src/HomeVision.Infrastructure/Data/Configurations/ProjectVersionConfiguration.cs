@@ -11,7 +11,6 @@ public class ProjectVersionConfiguration : IEntityTypeConfiguration<ProjectVersi
         entity.ToTable("project_versions");
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
-        entity.Property(x => x.Brief).HasColumnType("jsonb");
         entity.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
 
         entity.HasOne(x => x.Project)

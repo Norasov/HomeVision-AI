@@ -2,6 +2,7 @@ using HomeVision.Domain.Entities;
 using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Data;
 using HomeVision.Infrastructure.Identity;
+using HomeVision.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -106,7 +107,7 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
     {
         // Arrange
         var project = CreateProject();
-        project.Versions[0].Run = new GenerationRun { Id = Guid.NewGuid() };
+        project.Versions[0].Run = CreateRun();
         await SaveAsync(project);
         var runId = project.Versions[0].Run!.Id;
 
@@ -168,6 +169,61 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
         Assert.IsType<DbUpdateConcurrencyException>(exception);
     }
 
+    // ПВ-05: анкета, настройки и результаты читаются такими же, какими сохранены
+    [PostgresFact]
+    public async Task SaveRun_WithResults_RestoresAllFields()
+    {
+        // Arrange
+        var expected = CreateRun();
+        await using (var context = database.CreateContext())
+            await new GenerationRunRepository(context).AddAsync(expected, CancellationToken.None);
+
+        // Act
+        await using var reading = database.CreateContext();
+        var actual = await new GenerationRunRepository(reading).FindAsync(expected.Id, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal(expected.Settings, actual.Settings);
+        Assert.Equal(expected.Rejections, actual.Rejections);
+        Assert.Equal(expected.Seed, actual.Seed);
+        Assert.Equal(expected.Brief.Rooms, actual.Brief.Rooms);
+        Assert.Equal(expected.Brief.WindowSides, actual.Brief.WindowSides);
+        Assert.Equal(expected.Conflicts[0].CanChange, actual.Conflicts[0].CanChange);
+        PlanAssert.Equal(expected.Variants[0], Assert.Single(actual.Variants));
+    }
+
+    // ПТ-15, если оба запроса прочитали проект одновременно
+    [PostgresFact]
+    public async Task TrySave_TwoVersionsAtOnce_SecondReturnsFalse()
+    {
+        // Arrange
+        var project = CreateProject();
+        await SaveAsync(project);
+        await using var firstContext = database.CreateContext();
+        await using var secondContext = database.CreateContext();
+        var first = new ProjectRepository(firstContext);
+        var second = new ProjectRepository(secondContext);
+        foreach (var repository in new[] { first, second })
+        {
+            var copy = (await repository.FindAsync(project.Id, CancellationToken.None))!;
+            copy.Versions.Add(CreateVersion(number: 2));
+            copy.CurrentVersionNumber = 2;
+            copy.Revision++;
+        }
+
+        // Act
+        var firstSaved = await first.TrySaveAsync(CancellationToken.None);
+        var secondSaved = await second.TrySaveAsync(CancellationToken.None);
+
+        // Assert
+        Assert.True(firstSaved);
+        Assert.False(secondSaved);
+        await using var context = database.CreateContext();
+        Assert.Equal(2, await context.ProjectVersions.CountAsync(v => v.ProjectId == project.Id));
+        Assert.Equal(2, (await context.Projects.SingleAsync(p => p.Id == project.Id)).Revision);
+    }
+
     private async Task SaveAsync(params object[] entities)
     {
         await using var context = database.CreateContext();
@@ -180,15 +236,30 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
         Id = Guid.NewGuid(),
         Title = "Контрольная квартира",
         CurrentVersionNumber = 1,
+        Revision = 1,
         UpdatedAt = DateTime.UtcNow,
         Versions = [CreateVersion(number: 1)]
     };
 
     private static ProjectVersion CreateVersion(int number) => new()
     {
-        Id = Guid.NewGuid(),
+        Brief = CreateBrief(),
         Number = number,
         Plan = ControlApartment.Create(),
         SchemaVersion = 1
     };
+
+    private static GenerationRun CreateRun() => new()
+    {
+        Brief = CreateBrief(),
+        Settings = new GenerationSettings { MaxAttempts = 77 },
+        Seed = long.MinValue,
+        Variants = [ControlApartment.Create()],
+        Conflicts = [new Conflict("code", "Текст", ["rooms"], RequiredMm2: 5)],
+        Rejections = [new Rejection("П-04", 12)]
+    };
+
+    private static Brief CreateBrief() => new(
+        PlanMode.Apartment, 10_000, 6_500, IsAssumed: true, Side.South, [Side.North, Side.West],
+        [new RoomRequest("bedroom", "Спальня", 2, 15_000_000, true, 10_000_000, 2500, true, true)]);
 }

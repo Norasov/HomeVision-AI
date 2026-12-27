@@ -14,6 +14,10 @@ public sealed record Contour(IReadOnlyList<Point> Points)
     /// </summary>
     public long AreaMm2 => Sides.Sum(s => (long)s.Start.X * ((long)s.End.Y - s.Start.Y));
 
+    /// <summary>Прямоугольник, в который вписан контур.</summary>
+    public (int Left, int Top, int Right, int Bottom) Bounds =>
+        (Points.Min(p => p.X), Points.Min(p => p.Y), Points.Max(p => p.X), Points.Max(p => p.Y));
+
     private IEnumerable<(Point Start, Point End)> Sides =>
         Points.Select((point, i) => (point, Points[(i + 1) % Points.Count]));
 

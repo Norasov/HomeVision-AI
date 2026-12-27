@@ -12,8 +12,7 @@ public class ProjectVersion
     public GenerationRun? Run { get; set; }
     public int Number { get; set; }
 
-    /// <summary>Анкета в виде JSON, тип появится на этапе 4.</summary>
-    public string Brief { get; set; } = "{}";
+    public Brief Brief { get; set; } = null!;
 
     public Plan Plan { get; set; } = null!;
     public int SchemaVersion { get; set; }

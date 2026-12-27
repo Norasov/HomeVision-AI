@@ -44,15 +44,15 @@ public class RunsControllerTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.DoesNotContain("LineNumber", error);
     }
 
-    // Временно, до генератора на этапе 4
+    // Временно, до генератора дома на этапе 6
     [Fact]
-    public async Task Create_ValidBrief_ReturnsNotImplemented()
+    public async Task Create_HouseBrief_ReturnsNotImplemented()
     {
         // Arrange
         var client = factory.CreateClient();
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/v1/runs", new { mode = "apartment" });
+        var response = await client.PostAsJsonAsync("/api/v1/runs", new { mode = "house" });
 
         // Assert
         await JsonAssert.GenericResponseAsync(response, HttpStatusCode.NotImplemented);

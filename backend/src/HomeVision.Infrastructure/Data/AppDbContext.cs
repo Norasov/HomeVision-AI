@@ -24,7 +24,15 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : Iden
     {
         // Перечисления хранятся словами: их видно в базе, и порядок значений можно менять
         configurationBuilder.Properties<Enum>().HaveConversion<string>();
-        configurationBuilder.Properties<Plan>().HaveConversion<PlanConverter>().HaveColumnType("jsonb");
+        ConfigureJson<Plan>();
+        ConfigureJson<Brief>();
+        ConfigureJson<GenerationSettings>();
+        ConfigureJson<IReadOnlyList<Plan>>();
+        ConfigureJson<IReadOnlyList<Conflict>>();
+        ConfigureJson<IReadOnlyList<Rejection>>();
+
+        void ConfigureJson<T>() =>
+            configurationBuilder.Properties<T>().HaveConversion<JsonColumnConverter<T>>().HaveColumnType("jsonb");
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
