@@ -170,7 +170,8 @@ export function RoomShell({
     const shape = new T.Shape(
       r.contour.map((p) => new T.Vector2(p.x / 1000, p.y / 1000)),
     );
-    // Второй этаж открыт над лестницей.
+    // В полу второго этажа — проём лестницы, потолок над ней сплошной.
+    const top = shape.clone();
     if (f.number > 1)
       for (const t of f.stairs)
         if (inside({ x: t.x + t.widthMm / 2, y: t.y + t.lengthMm / 2 }, r.contour)) {
@@ -184,8 +185,8 @@ export function RoomShell({
             ]),
           );
         }
-    function plane(y: number, up: number, patch: number) {
-      const g = new T.ShapeGeometry(shape),
+    function plane(y: number, up: number, patch: number, form: T.Shape) {
+      const g = new T.ShapeGeometry(form),
         p = g.attributes.position,
         light: number[] = [],
         uv: number[] = [];
@@ -214,8 +215,8 @@ export function RoomShell({
     }
     return {
       walls: walls.build(),
-      floor: plane(0, 1, 0),
-      ceiling: plane(H, -1, 1),
+      floor: plane(0, 1, 0, shape),
+      ceiling: plane(H, -1, 1, top),
       skirting,
     };
   }, [r, f, H, patches, width, height, finish.walls]);

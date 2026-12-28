@@ -106,16 +106,16 @@ public class HouseBriefFactoryTests
 
     public static TheoryData<string, BriefDto> InvalidBriefs => new()
     {
-        { "site обязательно", new BriefDto() },
-        { "site укажите", new BriefDto { Site = new SiteDto { AreaM2 = 600, WidthMm = 20_000, LengthMm = 30_000 } } },
+        { "либо площадь участка", new BriefDto() },
+        { "либо площадь участка", new BriefDto { Site = new SiteDto { AreaM2 = 600, WidthMm = 20_000, LengthMm = 30_000 } } },
         { "Площадь участка", new BriefDto { Site = new SiteDto { AreaM2 = 99 } } },
         { "Площадь участка", new BriefDto { Site = new SiteDto { AreaM2 = 5_001 } } },
-        { "Сторона участка", new BriefDto { Site = new SiteDto { WidthMm = 7_990, LengthMm = 30_000 } } },
-        { "house укажите", WithHouse(new HouseDto { WidthMm = 10_000 }) },
+        { "Сторона участка — от 8 м.", new BriefDto { Site = new SiteDto { WidthMm = 7_990, LengthMm = 30_000 } } },
+        { "либо площадь дома", WithHouse(new HouseDto { WidthMm = 10_000 }) },
         { "Площадь дома", WithHouse(new HouseDto { TotalAreaM2 = 29 }) },
         { "Площадь дома", WithHouse(new HouseDto { TotalAreaM2 = decimal.MaxValue }) },
         { "Площадь дома", WithHouse(new HouseDto { Floors = 2, WidthMm = 20_000, LengthMm = 15_010 }) },
-        { "Сторона дома", WithHouse(new HouseDto { WidthMm = 4_990, LengthMm = 10_000 }) },
+        { "Сторона дома — от 5 м.", WithHouse(new HouseDto { WidthMm = 4_990, LengthMm = 10_000 }) },
         { "Сторона дома", WithHouse(new HouseDto { Floors = 2, TotalAreaM2 = 30 }) },
         { "Неизвестный тип", WithRooms(TestBriefs.HouseRoom("cinema")) },
         { "Неизвестный тип", WithRooms(TestBriefs.HouseRoom("stairs")) },

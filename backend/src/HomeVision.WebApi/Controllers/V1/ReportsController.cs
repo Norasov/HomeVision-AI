@@ -20,4 +20,9 @@ public class ReportsController(IUsageReportService usageReportService) : ApiCont
     public async Task<ActionResult<GenericResponse<List<UsageReportDto>>>> GetReports(
         [FromQuery] PageQuery page, CancellationToken cancellationToken) =>
         ToResponse(await usageReportService.GetPageAsync(page, cancellationToken));
+
+    /// <summary>Итоги сегодняшнего дня (UTC) на этот момент.</summary>
+    [HttpGet("today")]
+    public async Task<ActionResult<GenericResponse<UsageReportDto>>> GetToday(CancellationToken cancellationToken) =>
+        ToResponse(await usageReportService.GetTodayAsync(cancellationToken));
 }

@@ -12,8 +12,11 @@ import {
   DoorOpen,
   PersonStanding,
   RotateCcw,
+  House,
+  Trees,
 } from "lucide-react";
 import {
+  bounds,
   inside,
   type Plan,
   type Point,
@@ -135,7 +138,15 @@ export function Viewer({
     [track, move] = useState<Point | undefined>(room?.anchor);
   const f = plan.floors[o.level],
     walk = o.view === 2,
-    current = track && f.rooms.find((r) => inside(track, r.contour));
+    current = track && f.rooms.find((r) => inside(track, r.contour)),
+    house = bounds(f.nodes),
+    outdoors =
+      !!track &&
+      !o.level &&
+      (track.x < house.x ||
+        track.y < house.y ||
+        track.x > house.x + house.w ||
+        track.y > house.y + house.h);
   function select(view: number, r?: Room) {
     if (view && !gl) return notice("WebGL 2 недоступен. Открыт 2D-план.");
     update({
@@ -154,10 +165,7 @@ export function Viewer({
     const down = (e: KeyboardEvent) => {
       if (e.code === "KeyV" && !e.repeat)
         set((v) => ({ ...v, person: v.person ? 0 : 1 }));
-      if (e.code === "Escape") {
-        document.exitPointerLock?.();
-        toggle(false);
-      }
+      if (e.code === "Escape") toggle(false);
     };
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
@@ -252,12 +260,11 @@ export function Viewer({
                 onChange={(e) => update({ person: +e.target.value })}
               >
                 <option value="0">От первого лица</option>
-                <option value="1">Светлое дерево</option>
-                <option value="2">Тёмное дерево</option>
+                <option value="1">Показывать человека</option>
               </select>
               <small>
-                WASD — идти · Shift — бег · E — дверь · V — персонаж · Esc —
-                курсор
+                Удерживайте мышь — осмотреться · WASD — идти · Shift — бег · E —
+                дверь · V — персонаж
               </small>
             </>
           ) : (
@@ -283,11 +290,17 @@ export function Viewer({
                 " · " +
                 +(current.areaMm2 / 1e6).toFixed(1) +
                 " м²"
-              : plan.site
-                ? "Участок"
+              : outdoors
+                ? plan.site
+                  ? "Участок"
+                  : "Двор"
                 : "Прогулка"}
           </div>
           <div className="walkbuttons">
+            <button onClick={() => window.dispatchEvent(new Event("street"))}>
+              {outdoors ? <House /> : <Trees />}
+              {outdoors ? "Домой" : "На улицу"}
+            </button>
             <button
               aria-label="Персонаж"
               aria-pressed={!!o.person}
@@ -313,9 +326,11 @@ export function Viewer({
       )}
       <Tabs value={o.view} select={select} />
       <small className="credit">
-        {o.view
-          ? "Мебель и отделка для примера"
-          : "Нажмите на комнату для прогулки"}
+        {walk
+          ? "Удерживайте кнопку мыши, чтобы осмотреться. WASD — идти"
+          : o.view
+            ? "Мебель и отделка для примера"
+            : "Нажмите на комнату для прогулки"}
       </small>
     </main>
   );

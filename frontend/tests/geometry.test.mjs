@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -76,3 +77,49 @@ for (const horizontal of [true, false])
       assert.equal(Math.abs(sample(0, 300, 1).offset), 0);
     },
   );
+
+test("Stairs with a door in the long side start and end at the door", () => {
+  const house = JSON.parse(
+    readFileSync(new URL("../src/ready.json", import.meta.url)),
+  ).find((v) => v.id === "pool").plan;
+  const frame = stairFrame(house.floors[0].stairs[0], house.floors[0]);
+  assert.ok(frame.around);
+  const { L, W, landing } = frame,
+    at = frame.around.door;
+  const sample = (across, along, level) => {
+    const z = along - L / 2;
+    return frame.sample(
+      {
+        x: frame.cx + Math.cos(frame.angle) * across + Math.sin(frame.angle) * z,
+        y: frame.cz - Math.sin(frame.angle) * across + Math.cos(frame.angle) * z,
+      },
+      level,
+    );
+  };
+  // У двери ровная площадка на обоих этажах.
+  for (const level of [0, 1]) {
+    const door = sample(-W / 2 + 100, at, level);
+    assert.ok(!door.forbidden);
+    assert.ok(Math.abs(door.offset) < 1e-9);
+    assert.ok(!frame.sample(frame.start(level).p, level).forbidden);
+  }
+  // Весь путь наверх проходим: высота растёт плавно и заканчивается у двери второго этажа.
+  const path = [];
+  for (let l = at; l < L - landing / 2; l += 40) path.push([-W / 4, l]);
+  for (let x = -W / 4; x < W / 4; x += 40) path.push([x, L - landing / 2]);
+  for (let l = L - landing / 2; l > landing / 2; l -= 40) path.push([W / 4, l]);
+  for (let x = W / 4; x > -W / 4; x -= 40) path.push([x, landing / 2]);
+  for (let l = landing / 2; l < at; l += 40) path.push([-W / 4, l]);
+  let level = 0,
+    height = 0;
+  for (const [x, l] of path) {
+    const s = sample(x, l, level);
+    assert.ok(!s.forbidden, `${x} ${l} ${level}`);
+    const now = level + s.offset;
+    assert.ok(now >= height - 1e-9 && now - height < 0.13, `${height} ${now}`);
+    height = now;
+    level = s.level;
+  }
+  assert.equal(level, 1);
+  assert.ok(Math.abs(height - 1) < 1e-9);
+});

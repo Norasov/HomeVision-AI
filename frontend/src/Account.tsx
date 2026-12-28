@@ -10,6 +10,7 @@ import {
   Action,
   go,
   notice,
+  useData,
 } from "./api";
 const titles: Record<string, string> = {
   login: "Вход",
@@ -91,6 +92,14 @@ export function Account({
       set(false);
     }
   }
+  const [google, offer] = useState(false);
+  useEffect(() => {
+    if (page !== "login") return;
+    // Настроенный вход отвечает переадресацией на Google, ненастроенный — ошибкой 503: тогда кнопки нет.
+    fetch(base + "/auth/external/google", { redirect: "manual" })
+      .then((r) => offer(r.type === "opaqueredirect"))
+      .catch(() => offer(false));
+  }, [page]);
   useEffect(() => {
     if (external) submit({});
   }, []);
@@ -205,14 +214,16 @@ export function Account({
           </div>
         ) : page === "login" && !done ? (
           <>
-            <a
-              className="google"
-              target="_blank"
-              rel="noreferrer"
-              href={base + "/auth/external/google"}
-            >
-              Войти через Google ↗
-            </a>
+            {google && (
+              <a
+                className="google"
+                target="_blank"
+                rel="noreferrer"
+                href={base + "/auth/external/google"}
+              >
+                Войти через Google ↗
+              </a>
+            )}
             <div className="row spread">
               <a href="#forgot">Забыли пароль?</a>
               <a href={"#register/" + destination}>Регистрация</a>
@@ -244,7 +255,21 @@ export function Admin() {
           </button>
         ))}
       </div>
-      <Data key={tab} path={tab}>
+      {tab === "admin/reports" && (
+        <>
+          <Totals admin={admin} />
+          <Today />
+        </>
+      )}
+      <Data
+        key={tab}
+        path={tab}
+        empty={
+          tab === "admin/reports"
+            ? `Отчёт за прошедшие сутки сервер готовит ночью, в ${local("02:30")}. В это время он должен работать.`
+            : undefined
+        }
+      >
         {(rows) =>
           tab === "admin/reports" ? (
             <Reports rows={rows} />
@@ -324,6 +349,61 @@ export function Admin() {
   );
 }
 /** Отчёты по дням: столбик показывает число запусков относительно самого загруженного дня. */
+/** Сервер считает сутки по UTC, а человеку показываем его время. */
+const local = (utc: string) =>
+  new Date("2026-01-01T" + utc + "Z").toLocaleTimeString("ru", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const seconds = (ms: number) =>
+  (ms / 1000).toLocaleString("ru", { maximumFractionDigits: 2 }) + " с";
+function Today() {
+  const q = useData("admin/reports/today"),
+    r = q.data?.data;
+  if (!r) return null;
+  return (
+    <>
+      <h2>Сегодня, с {local("00:00")}</h2>
+      <dl className="totals">
+        {Object.entries({
+          Запуски: r.runs,
+          Успешно: r.succeeded,
+          Конфликты: r.conflicts,
+          "Не найдено": r.notFound,
+          "Среднее время": seconds(r.averageDurationMs),
+          "Новые проекты": r.newProjects,
+        }).map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h2>По дням</h2>
+    </>
+  );
+}
+/** Сколько всего записей сейчас. Скрытые публикации сервер в списке не считает. */
+function Totals({ admin }: { admin: boolean }) {
+  return (
+    <dl className="totals">
+      {admin && <Total name="Пользователи" path="admin/users?pageSize=1" />}
+      <Total name="Публикации" path="listings?pageSize=1" />
+      <Total name="Дома" path="listings?pageSize=1&mode=house" />
+      <Total name="Квартиры" path="listings?pageSize=1&mode=apartment" />
+      <Total name="Платные" path="listings?pageSize=1&isFree=false" />
+    </dl>
+  );
+}
+function Total({ name, path }: { name: string; path: string }) {
+  const q = useData(path);
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{q.data?.totalRecords?.toLocaleString("ru") ?? "—"}</dd>
+    </div>
+  );
+}
 function Reports({ rows }: { rows: any[] }) {
   const most = Math.max(1, ...rows.map((r) => r.runs));
   return (
@@ -347,7 +427,7 @@ function Reports({ rows }: { rows: any[] }) {
               <td>{r.succeeded}</td>
               <td>{r.conflicts}</td>
               <td>{r.notFound}</td>
-              <td>{(r.averageDurationMs / 1000).toLocaleString("ru", { maximumFractionDigits: 2 })} с</td>
+              <td>{seconds(r.averageDurationMs)}</td>
               <td>{r.newProjects}</td>
             </tr>
           ))}
@@ -356,31 +436,43 @@ function Reports({ rows }: { rows: any[] }) {
     </div>
   );
 }
+/** Человек вводит метры, сервер хранит миллиметры. */
+const sizes = [
+  ["minAreaMm2", "Мин. площадь, м²", 1e6],
+  ["minWidthMm", "Мин. ширина, м", 1e3],
+  ["defaultAreaMm2", "Типовая площадь, м²", 1e6],
+] as const;
 function RoomSettings({ r }: { r: any }) {
-  const [data, set] = useState<Record<string, number>>({
-    minAreaMm2: r.minAreaMm2,
-    minWidthMm: r.minWidthMm,
-    defaultAreaMm2: r.defaultAreaMm2,
-  });
+  const [data, set] = useState<Record<string, number>>(
+    Object.fromEntries(sizes.map(([k, , unit]) => [k, r[k] / unit])),
+  );
   return (
     <details>
       <summary>{r.name}</summary>
       <div className="row">
-        {Object.entries(data).map(([k, v], i) => (
+        {sizes.map(([k, name]) => (
           <label key={k}>
-            {
-              ["Мин. площадь, мм²", "Мин. ширина, мм", "Типовая площадь, мм²"][
-                i
-              ]
-            }
+            {name}
             <input
               type="number"
-              value={v}
+              min="0"
+              step="any"
+              value={data[k]}
               onChange={(e) => set({ ...data, [k]: +e.target.value })}
             />
           </label>
         ))}
-        <Action run={() => api("room-types/" + r.id, data, "PUT")}>
+        <Action
+          run={() =>
+            api(
+              "room-types/" + r.id,
+              Object.fromEntries(
+                sizes.map(([k, , unit]) => [k, Math.round(data[k] * unit)]),
+              ),
+              "PUT",
+            )
+          }
+        >
           Сохранить
         </Action>
       </div>

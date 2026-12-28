@@ -68,10 +68,10 @@ public class BriefFactoryTests
 
     public static TheoryData<BriefDto, string> InvalidBriefs => new()
     {
-        { new BriefDto(), "apartment" },
-        { WithApartment(new ApartmentDto()), "totalAreaM2" },
-        { WithApartment(new ApartmentDto { WidthMm = 5000 }), "totalAreaM2" },
-        { WithApartment(new ApartmentDto { TotalAreaM2 = 50, WidthMm = 5000, LengthMm = 10_000 }), "totalAreaM2" },
+        { new BriefDto(), "площадь квартиры" },
+        { WithApartment(new ApartmentDto()), "площадь квартиры" },
+        { WithApartment(new ApartmentDto { WidthMm = 5000 }), "площадь квартиры" },
+        { WithApartment(new ApartmentDto { TotalAreaM2 = 50, WidthMm = 5000, LengthMm = 10_000 }), "площадь квартиры" },
         { WithApartment(new ApartmentDto { TotalAreaM2 = 19.9m }), "от 20 до 300" },
         { WithApartment(new ApartmentDto { TotalAreaM2 = decimal.MaxValue }), "от 20 до 300" },
         { WithApartment(new ApartmentDto { WidthMm = int.MaxValue, LengthMm = int.MaxValue }), "от 20 до 300" },

@@ -1,28 +1,31 @@
 import type { ReactNode } from "react";
 import { useData } from "./api";
 import { Cover } from "./PlanDrawing";
+import type { Plan } from "./geometry";
 /**
  * Карточка проекта с чертежом. В списках API плана нет, поэтому карточка запрашивает его сама.
  * shortcut: один запрос на карточку, при страницах больше десяти нужен план в самом списке.
  */
 export function Card({
   href,
-  path,
+  path = "",
+  plan: given,
   title,
   badge,
   facts,
   children,
 }: {
   href: string;
-  /** Адрес API, в ответе которого лежит plan. */
-  path: string;
+  /** Адрес API, в ответе которого лежит plan. Не нужен, если план уже есть. */
+  path?: string;
+  plan?: Plan;
   title: string;
   badge?: string;
   facts: ReactNode[];
   children?: ReactNode;
 }) {
   const q = useData(path),
-    plan = q.data?.data?.plan;
+    plan: Plan | undefined = given || q.data?.data?.plan;
   return (
     <article className="listing">
       <a href={href}>

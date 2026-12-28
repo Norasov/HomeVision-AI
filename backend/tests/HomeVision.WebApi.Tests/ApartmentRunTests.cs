@@ -91,7 +91,7 @@ public class ApartmentRunTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("""{ "mode": "apartment" }""", "apartment")]
+    [InlineData("""{ "mode": "apartment" }""", "площадь квартиры")]
     [InlineData("""{ "mode": "apartment", "apartment": { "totalAreaM2": 65 }, "seed": "12,5" }""", "seed")]
     [InlineData("""{ "mode": "apartment", "apartment": { "totalAreaM2": 65 }, "rooms": [{ "type": "bedroom", "count": 99 }] }""", "count")]
     public async Task Create_InvalidApartment_ReturnsBadRequest(string json, string expected)

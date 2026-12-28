@@ -26,7 +26,12 @@ export function login(data: any) {
   cache.clear();
   window.dispatchEvent(new Event("account"));
 }
-export function go(path: string) {
+/** message показывается уже на новой странице: сам переход прежнее сообщение убирает. */
+export function go(path: string, message?: string) {
+  if (message)
+    window.addEventListener("hashchange", () => notice(message), {
+      once: true,
+    });
   location.hash = path;
 }
 export function notice(detail: string) {

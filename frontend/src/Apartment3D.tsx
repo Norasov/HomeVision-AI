@@ -30,9 +30,19 @@ import {
   type Plan,
   type Point,
 } from "./geometry";
-import { arrival, furnish, occupied, outOf, stairsInside, swingOf } from "./layout";
+import {
+  arrival,
+  furnish,
+  leafOf,
+  occupied,
+  outOf,
+  stairsInside,
+  swingOf,
+  touches,
+} from "./layout";
 import type { Options } from "./Viewer";
 import { Character } from "./world/Character";
+import { HouseRoof } from "./world/Gable";
 import { Cladding, FacadeFloor, Roof, Site, Slab } from "./world/House";
 import { Interior } from "./world/Interior";
 import { lampLevel, lights, sunVector, useBaked, type Baked } from "./world/light";
@@ -43,7 +53,7 @@ import {
   RoomShell,
   Walls,
 } from "./world/Shell";
-import { entrance, frontDoor, parking } from "./world/site";
+import { doorstep, entrance, frontDoor, parking, planting, terraceSet, withYard } from "./world/site";
 import { Sky } from "./world/Sky";
 import { Stairs, StairWell } from "./world/Stairs";
 type Props = {
@@ -130,7 +140,7 @@ function Reflections({
   return null;
 }
 function World({
-  plan,
+  plan: given,
   o,
   move,
   update,
@@ -138,8 +148,14 @@ function World({
   ready,
 }: Props & { stick: Point; ready: () => void }) {
   const { camera, gl, setDpr, size } = useThree();
+  const walk = o.view === 2;
+  /** Входную дверь уже открывали: у квартиры с этого момента есть двор. */
+  const [opened, open] = useState(false);
+  const plan = useMemo(
+    () => (walk && opened && !given.site ? withYard(given) : given),
+    [given, walk, opened],
+  );
   const f = plan.floors[o.level],
-    walk = o.view === 2,
     light = lights[o.light],
     parts = useMemo(() => pieces(f), [f]),
     b = useMemo(() => bounds(f.nodes), [f]),
@@ -198,13 +214,18 @@ function World({
       physics.current = null;
     };
   }, [walk, obstacles]);
-  // Наружные двери закрыты, межкомнатные открыты.
+  // Наружные двери закрыты, межкомнатные открыты. Входная остаётся открытой, если человек уже выходил.
   const entry = useMemo(
     () => (o.level ? undefined : frontDoor(plan)),
     [plan, o.level],
   );
   const outer = useCallback(
-    () => new Set(parts.filter((p) => p.kind === "door" && p.external).map((p) => p.id)),
+    () =>
+      new Set(
+        parts
+          .filter((p) => p.kind === "door" && p.external && !(opened && p.id === entry?.id))
+          .map((p) => p.id),
+      ),
     [parts],
   );
   const [closed, doors] = useState(outer);
@@ -253,11 +274,7 @@ function World({
     () =>
       parts
         .filter((d) => d.kind === "door" && !closed.has(d.id))
-        .map((d) => {
-          const { x, y } = swingOf(d, f, obstacles, outOf(d, mid)),
-            leaf = (d.horizontal ? d.w : d.d) - 80;
-          return { x, y, w: d.horizontal ? 40 : leaf, d: d.horizontal ? leaf : 40 };
-        }),
+        .map((d) => leafOf(d, swingOf(d, f, obstacles, outOf(d, mid)))),
     [parts, closed, f, obstacles, mid],
   );
 
@@ -381,16 +398,9 @@ function World({
           stairsInside(f, room) &&
           stairs.find((s) => s.sample(room.anchor, o.level));
       if (frame) {
-        // Внизу — перед левым маршем, наверху — у конца правого.
-        const z = (frame.landing - frame.L) * 0.5,
-          x = (frame.W / 4) * (o.level ? 1 : -1),
-          sin = Math.sin(frame.angle),
-          cos = Math.cos(frame.angle);
-        p.current = {
-          x: frame.cx + cos * x + sin * z,
-          y: frame.cz - sin * x + cos * z,
-        };
-        look.current = { yaw: frame.angle + Math.PI, pitch: -0.1 };
+        const at = frame.start(o.level);
+        p.current = at.p;
+        look.current = { yaw: at.yaw, pitch: -0.1 };
       } else if (
         o.spawn &&
         o.spawn.x === room.anchor.x &&
@@ -452,10 +462,12 @@ function World({
         }
       } else {
         p.current = arrival(f, room, obstacles, p.current);
-        if (inner && entry && !o.spawn)
+        if (inner && entry && (!o.spawn || Math.hypot(o.spawn.x - entry.x, o.spawn.y - entry.y) < 1000))
           look.current.yaw = Math.atan2(entry.x - inner.x, entry.y - inner.y);
       }
-    }
+    } else if (entry)
+      // На улице человек стоит спиной к дому.
+      look.current.yaw = Math.atan2(entry.x - p.current.x, entry.y - p.current.y);
     heading.current = look.current.yaw + Math.PI;
     move({ ...p.current });
     depart();
@@ -476,8 +488,8 @@ function World({
         .filter((b) => b.kind === "door" && distance(b) < 1700)
         .sort((x, y) => distance(x) - distance(y))[0];
       if (!door) return notice("Подойдите ближе к двери");
-      if (door.external && !site) return notice("Это входная дверь квартиры");
       if (distance(door) < 350) return notice("Отойдите от проёма");
+      if (door.external) open(true);
       doors((prev) => {
         const s = new Set(prev);
         if (!s.delete(door.id)) s.add(door.id);
@@ -490,47 +502,65 @@ function World({
       keys.current.clear();
     }
     function drag(e: PointerEvent) {
-      if (!walk || (!dragging && document.pointerLockElement !== canvas)) return;
-      look.current.yaw -= e.movementX * 0.0032;
+      if (!walk || !dragging) return;
+      look.current.yaw -= e.movementX * 0.005;
       look.current.pitch = T.MathUtils.clamp(
-        look.current.pitch - e.movementY * 0.0028,
+        look.current.pitch - e.movementY * 0.004,
         -1.2,
         1.1,
       );
     }
     function press(e: PointerEvent) {
+      if (!walk) return;
       dragging = true;
-      if (walk && e.pointerType === "mouse")
-        canvas.requestPointerLock?.()?.catch(() => {});
+      // Курсор не прячется, чтобы кнопки оставались доступны. Поворот не обрывается, если мышь уйдёт с холста.
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = "grabbing";
     }
     const release = () => {
       dragging = false;
+      canvas.style.cursor = walk ? "grab" : "";
     };
+    release();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", reset);
     canvas.addEventListener("pointerdown", press);
-    window.addEventListener("pointerup", release);
+    canvas.addEventListener("lostpointercapture", release);
     canvas.addEventListener("pointermove", drag);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", reset);
       canvas.removeEventListener("pointerdown", press);
-      window.removeEventListener("pointerup", release);
+      canvas.removeEventListener("lostpointercapture", release);
       canvas.removeEventListener("pointermove", drag);
       reset();
     };
   }, [walk, parts, gl, site]);
+
+  // Кнопка «На улицу» и «Домой»: переносит через входную дверь и оставляет её открытой.
+  useEffect(() => {
+    function pass() {
+      const places = doorstep(given.site ? given : withYard(given)),
+        door = frontDoor(given);
+      if (!places || !door) return notice("В этом плане нет входной двери");
+      open(true);
+      doors((prev) => new Set([...prev].filter((id) => id !== door.id)));
+      update({ level: 0, spawn: street ? places.inside : places.outside });
+    }
+    window.addEventListener("street", pass);
+    return () => window.removeEventListener("street", pass);
+  }, [given, street, update]);
+  const trunks = useMemo(() => planting(plan).trees, [plan]),
+    seats = useMemo(() => terraceSet(plan), [plan]);
 
   function valid(v: Point, probe = false) {
     if (!probe && (physics.current?.blocked(v) ?? occupied(v, obstacles)))
       return false;
     if (stairs.some((s) => s.sample(v, o.level)?.forbidden)) return false;
     // Кто уже стоит у створки, может отойти, поэтому своё место не проверяется.
-    const touch = (q: Point, s: (typeof leaves)[number]) =>
-      Math.abs(q.x - s.x) < s.w / 2 + 120 && Math.abs(q.y - s.y) < s.d / 2 + 120;
-    if (leaves.some((s) => touch(v, s) && !touch(p.current, s))) return false;
+    if (leaves.some((s) => touches(v, s) && !touches(p.current, s))) return false;
     const street = site && !o.level;
     if (street) {
       const gap = probe ? 60 : 200;
@@ -555,8 +585,20 @@ function World({
         v.x < ox + 250 ||
         v.y < oz + 250 ||
         v.x > ox + site.widthMm - 250 ||
-        v.y > oz + site.lengthMm - 250
+        // За участком начинается тротуар и дорога: по ним тоже можно пройти.
+        v.y > oz + site.lengthMm + 7300
       )
+        return false;
+      if (
+        !probe &&
+        seats.some(
+          (s) =>
+            Math.abs(v.x - ox - s.x) < s.w / 2 + gap &&
+            Math.abs(v.y - oz - s.y) < s.h / 2 + gap,
+        )
+      )
+        return false;
+      if (trunks.some((t) => Math.hypot(v.x - ox - t.x, v.y - oz - t.y) < 200 + gap))
         return false;
     } else if (v.x < b.x || v.x > b.x + b.w || v.y < b.y || v.y > b.y + b.h)
       return false;
@@ -815,7 +857,7 @@ function World({
       )}
       <group ref={player} visible={false}>
         <Suspense fallback={null}>
-          {o.person > 0 && <Character dark={o.person === 2} speed={speed} kit={street ? outdoor : kits[0]} />}
+          {o.person > 0 && <Character speed={speed} kit={street ? outdoor : kits[0]} />}
         </Suspense>
       </group>
       {!full && (
@@ -903,7 +945,11 @@ function World({
           )}
           {(full || walk) && (
             <group position-y={plan.floors[plan.floors.length - 1].elevationMm / 1000}>
-              <Roof f={plan.floors[plan.floors.length - 1]} kit={outdoor} />
+              {given.site ? (
+                <HouseRoof plan={plan} kit={outdoor} lamp={lamp} />
+              ) : (
+                <Roof f={f} kit={outdoor} />
+              )}
             </group>
           )}
           <Suspense fallback={null}>

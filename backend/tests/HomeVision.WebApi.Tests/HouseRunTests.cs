@@ -160,7 +160,7 @@ public class HouseRunTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("""{ "mode": "house" }""", "site")]
+    [InlineData("""{ "mode": "house" }""", "площадь участка")]
     [InlineData("""{ "mode": "house", "site": { "areaM2": 600 }, "residents": 16 }""", "residents")]
     [InlineData("""{ "mode": "house", "site": { "areaM2": 600 }, "house": { "floors": 3 } }""", "floors")]
     [InlineData("""{ "mode": "house", "site": { "areaM2": 600 }, "outdoor": { "garageSpaces": { "value": 3 } } }""", "garageSpaces")]

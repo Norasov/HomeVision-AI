@@ -136,7 +136,7 @@ public static class ConflictFinder
         return required.MaxBy(r => r.MinWidthMm) is { } widest && widest.MinWidthMm > shortSideMm
             ? new Conflict(
                 $"{field}_too_narrow",
-                $"{widest.Name} не может быть уже {widest.MinWidthMm} мм, а меньшая сторона {owner} {shortSideMm} мм.",
+                $"{widest.Name} не может быть уже {ToM(widest.MinWidthMm)} м, а меньшая сторона {owner} {ToM(shortSideMm)} м.",
                 [$"{field}.widthMm", $"{field}.lengthMm", "rooms"],
                 RequiredMm: widest.MinWidthMm,
                 AvailableMm: shortSideMm)

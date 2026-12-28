@@ -81,10 +81,65 @@ export function furnish(f: Floor, r: Room) {
       s.y > b.y - 400 &&
       s.y < b.y + b.h + 400,
   );
+  const home = bounds(f.rooms.flatMap((v) => v.contour)),
+    mid = { x: home.x + home.w / 2, y: home.y + home.h / 2 };
+  /** Двери именно этой комнаты. cost — цена открывания без мебели. */
+  const doors = portals
+    .filter(
+      (p) =>
+        p.kind === "door" &&
+        [-1, 1].some((k) =>
+          inside(
+            {
+              x: p.x + (p.horizontal ? 0 : k * (p.w / 2 + 100)),
+              y: p.y + (p.horizontal ? k * (p.d / 2 + 100) : 0),
+            },
+            r.contour,
+          ),
+        ),
+    )
+    .map((p) => {
+      const out = outOf(p, mid);
+      return { p, out, cost: swingOf(p, f, [], out).cost };
+    });
+  // Сетка захватывает и проёмы: floor — здесь можно стоять, если нет мебели.
+  const step = 100,
+    cols = Math.ceil((b.w + 600) / step),
+    parts = pieces(f);
+  const cells = Array.from(
+    { length: cols * Math.ceil((b.h + 600) / step) },
+    (_, i) => {
+      const c = {
+        x: b.x - 300 + ((i % cols) + 0.5) * step,
+        y: b.y - 300 + (Math.floor(i / cols) + 0.5) * step,
+      };
+      return {
+        ...c,
+        floor:
+          (inside(c, r.contour) || doors.some((d) => touches(c, d.p, 1))) &&
+          !blocked(c, parts, new Set()),
+      };
+    },
+  );
+  /** Место перед каждой дверью, куда мебель не ставят: метр вглубь, в тесной комнате — её треть. */
+  const entries = doors.map(({ p }) => {
+    const deep = Math.min(1000, (p.horizontal ? b.h : b.w) / 3),
+      inward = p.horizontal ? Math.sign(cz - p.y) : Math.sign(cx - p.x);
+    return p.horizontal
+      ? { x: p.x, y: p.y + (inward * (p.d + deep)) / 2, w: p.w, d: deep }
+      : { x: p.x + (inward * (p.w + deep)) / 2, y: p.y, w: deep, d: p.d };
+  });
+  /** За порогом должно быть где встать: 0,4 м², а в тесной комнате — треть пустого пола. */
+  const roomy = Math.min(40, cells.filter((c) => c.floor).length / 3);
   const options = stairsInside(f, r)
     ? [arrange(0, true)]
-    : [0, 1, 2, 3].map((turn) => arrange(turn, false));
-  function arrange(turn: number, empty: boolean) {
+    : [0, 1, 2, 3].flatMap((turn) =>
+        /child/i.test(r.type)
+          ? [arrange(turn, false), arrange(turn, false, -1)]
+          : [arrange(turn, false)],
+      );
+  /** hand: −1 — кровать у другого угла той же стены. */
+  function arrange(turn: number, empty: boolean, hand = 1) {
     const angle = (turn * Math.PI) / 2,
       sin = Math.round(Math.sin(angle)),
       cos = Math.round(Math.cos(angle));
@@ -128,7 +183,7 @@ export function furnish(f: Floor, r: Room) {
             )
           )
             return false;
-      const near = (p: Portal, gap: number) =>
+      const near = (p: Point & { w: number; d: number }, gap: number) =>
         Math.abs(s.x - p.x) < (p.w + s.w) / 2 + gap &&
         Math.abs(s.y - p.y) < (p.d + s.d) / 2 + gap;
       if (
@@ -137,6 +192,7 @@ export function furnish(f: Floor, r: Room) {
         )
       )
         return false;
+      if (entries.some((e) => near(e, 0))) return false;
       return !spots.some(
         (o) =>
           Math.abs(s.x - o.x) < (s.w + o.w) / 2 + 30 &&
@@ -176,7 +232,10 @@ export function furnish(f: Floor, r: Room) {
             shift = room / 2 - depth / 2 - (extra.gap ?? 0.015);
           if (half < 0 || shift < 0) continue;
           const start = (extra.at ?? 0) * half;
-          const tries = Array.from({ length: 41 }, (_, i) => (i / 20 - 1) * half)
+          const tries = Array.from(
+            { length: 41 },
+            (_, i) => (i / 20 - 1) * half,
+          )
             .concat(start)
             .sort((a, c) => Math.abs(a - start) - Math.abs(c - start));
           for (const t of tries)
@@ -300,11 +359,13 @@ export function furnish(f: Floor, r: Room) {
         along("plant", [2, 1, 3], [[0.45, 0.45]], { at: -1, gap: 0.08 });
       }
     } else if (child) {
-      if (along("bed", [0], [[0.98, 2.05]], { at: -1, gap: 0.03 })) {
-        along("desk", [3, 0, 2, 1], [[1.1, 0.56]], { at: -1 });
+      if (along("bed", [0], [[0.98, 2.05]], { at: -hand, gap: 0.03 })) {
+        along("desk", hand > 0 ? [3, 0, 2, 1] : [1, 0, 2, 3], [[1.1, 0.56]], {
+          at: -1,
+        });
         along(
           "wardrobe",
-          [2, 3, 1],
+          hand > 0 ? [2, 3, 1] : [2, 1, 3],
           [
             [1.6, 0.55],
             [1.2, 0.55],
@@ -366,60 +427,56 @@ export function furnish(f: Floor, r: Room) {
           ],
           { tall: true },
         );
+    // Кровать ставят подальше от двери: каждый метр ценится почти как письменный стол.
+    const bed = spots.find((s) => s.tag === "bed"),
+      away = bed
+        ? Math.min(
+            4,
+            ...doors.map(
+              ({ p }) => Math.hypot(bed.x - p.x, bed.y - p.y) / 1000,
+            ),
+          )
+        : 0;
     const score =
-      spots.reduce((n, s) => n + (weight[s.tag] || 1), 0) - turn * 0.01;
+      spots.reduce((n, s) => n + (weight[s.tag] || 1), 0) +
+      away * 3 -
+      turn * 0.01;
     return { angle, w, d, cx, cz, spots, score, child };
   }
-  /** От любой двери комнаты можно дойти до остальных: заливка по сетке 15 см. */
+  /**
+   * С открытыми дверями человек входит в комнату через каждую дверь и доходит до остальных.
+   * Заливка по сетке 10 см, правила столкновений те же, что в прогулке.
+   */
   function passable(spots: Obstacle[]) {
-    const step = 150,
-      cols = Math.ceil(b.w / step),
-      rows = Math.ceil(b.h / step);
-    const open = Array.from({ length: cols * rows }, (_, i) => {
-      const p = {
-        x: b.x + ((i % cols) + 0.5) * step,
-        y: b.y + (Math.floor(i / cols) + 0.5) * step,
-      };
-      return inside(p, r.contour) && !occupied(p, spots, 230);
-    });
-    const starts = portals
-      .filter((p) => p.kind === "door")
-      .map((p) => {
-        let best = -1,
-          distance = 900;
-        open.forEach((ok, i) => {
-          const l = Math.hypot(
-            b.x + ((i % cols) + 0.5) * step - p.x,
-            b.y + (Math.floor(i / cols) + 0.5) * step - p.y,
-          );
-          if (ok && l < distance) {
-            distance = l;
-            best = i;
-          }
-        });
-        return best;
-      });
+    const swings = doors.map(({ p, out }) => swingOf(p, f, spots, out));
+    // Мебель не должна отталкивать створку на другую сторону стены: там она перекроет чужой проход.
+    if (swings.some((s, i) => s.cost > doors[i].cost)) return false;
+    const leaves = swings.map((s, i) => leafOf(doors[i].p, s));
+    const open = cells.map(
+      (c) =>
+        c.floor &&
+        !occupied(c, spots, 200) &&
+        !leaves.some((l) => touches(c, l)),
+    );
+    const starts = doors.map(({ p }) =>
+      cells.findIndex((c, i) => open[i] && touches(c, p, 1)),
+    );
     if (!starts.length) return true;
     if (starts.includes(-1)) return false;
-    const seen = new Set([starts[0]]),
-      queue = [starts[0]];
-    for (const i of queue)
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const x = (i % cols) + dx,
-          y = Math.floor(i / cols) + dy,
-          n = x + y * cols;
-        if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
-        if (open[n] && !seen.has(n)) {
-          seen.add(n);
-          queue.push(n);
-        }
-      }
-    return starts.every((s) => seen.has(s));
+    const seen = new Set([starts[0]]);
+    for (const i of seen)
+      for (const n of [
+        i % cols ? i - 1 : -1,
+        (i + 1) % cols ? i + 1 : -1,
+        i - cols,
+        i + cols,
+      ])
+        if (open[n]) seen.add(n);
+    return (
+      starts.every((s) => seen.has(s)) &&
+      seen.size > open.filter(Boolean).length / 2 &&
+      seen.size >= roomy
+    );
   }
   return options.sort((a, c) => c.score - a.score)[0];
 }
@@ -448,7 +505,16 @@ export function arrival(f: Floor, room: Room, spots: Obstacle[], start: Point) {
   const distance = (p: Point) => Math.hypot(p.x - start.x, p.y - start.y);
   return candidates.sort((a, b) => distance(a) - distance(b))[0] || room.anchor;
 }
-/** Куда открывается дверь: туда, где створка не задевает мебель. x и y — середина открытой створки, мм. */
+const doorCache = new WeakMap<Floor, Portal[]>();
+function doorsOf(f: Floor) {
+  let list = doorCache.get(f);
+  if (!list) {
+    list = pieces(f).filter((s) => s.kind === "door");
+    doorCache.set(f, list);
+  }
+  return list;
+}
+/** Куда открывается дверь: туда, где створка не задевает мебель и не закрывает соседнюю дверь. x и y — середина открытой створки, мм. */
 export function swingOf(p: Portal, f: Floor, spots: Obstacle[], out: number) {
   const w = (p.horizontal ? p.w : p.d) / 1000,
     t = (p.horizontal ? p.d : p.w) / 1000,
@@ -466,13 +532,51 @@ export function swingOf(p: Portal, f: Floor, spots: Obstacle[], out: number) {
           Math.abs(s.y - y) < s.d / 2 + (p.horizontal ? half : 60),
       ).length;
       const room = f.rooms.find((r) => inside({ x, y }, r.contour));
+      const leafBox = leafOf(p, { x, y }),
+        covers = doorsOf(f).some(
+          (d) =>
+            d.id !== p.id &&
+            Math.abs(d.x - x) <
+              (d.w + leafBox.w) / 2 + (d.horizontal ? 0 : 400) &&
+            Math.abs(d.y - y) <
+              (d.d + leafBox.d) / 2 + (d.horizontal ? 400 : 0),
+        );
       // В коридоре створки мешали бы друг другу, поэтому дверь открывается в комнату.
-      const narrow = room && /hall|corridor|stairs/i.test(room.type);
-      return { side, swing, x, y, cost: hits * 3 + (room ? (narrow ? 2 : 0) : 9) };
+      // На лестницу дверь не открывается: створка заняла бы площадку перед ступенями.
+      const tight = !room
+        ? 9
+        : room.type === "stairs"
+          ? 12
+          : /hall|corridor/i.test(room.type)
+            ? 2
+            : 0;
+      return {
+        side,
+        swing,
+        x,
+        y,
+        cost: hits * 3 + (covers ? 8 : 0) + tight,
+      };
     }),
   );
   return options.sort((a, b) => a.cost - b.cost)[0];
 }
+/** Место, которое занимает открытая створка. */
+export function leafOf(p: Portal, at: Point) {
+  const leaf = (p.horizontal ? p.w : p.d) - 80;
+  return {
+    x: at.x,
+    y: at.y,
+    w: p.horizontal ? 40 : leaf,
+    d: p.horizontal ? leaf : 40,
+  };
+}
+/** Человек в точке q задевает створку. */
+export const touches = (
+  q: Point,
+  s: Point & { w: number; d: number },
+  gap = 120,
+) => Math.abs(q.x - s.x) < s.w / 2 + gap && Math.abs(q.y - s.y) < s.d / 2 + gap;
 /** Сторона, на которую смотрит проём: от середины дома наружу. */
 export const outOf = (p: Portal, mid: Point) =>
   Math.sign(p.horizontal ? p.y - mid.y : p.x - mid.x) || 1;

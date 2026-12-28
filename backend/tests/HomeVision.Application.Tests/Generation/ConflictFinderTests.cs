@@ -73,6 +73,7 @@ public class ConflictFinderTests
         Assert.Equal(expected, conflicts.Count);
         Assert.All(conflicts, c => Assert.Equal(
             ("apartment_too_narrow", 3000, widthMm), (c.Code, c.RequiredMm, c.AvailableMm)));
+        Assert.All(conflicts, c => Assert.EndsWith("не может быть уже 3 м, а меньшая сторона квартиры 2,99 м.", c.Message));
     }
 
     [Fact]

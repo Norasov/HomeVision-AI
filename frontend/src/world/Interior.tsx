@@ -10,14 +10,34 @@ import type { Materials } from "./materials";
 type Group = React.ComponentProps<"group">;
 const file = (name: string) => "/models/" + name + ".glb";
 /** Готовая модель. Геометрия общая, материалы берут свет своей комнаты. */
+/** Часть сетки между двумя x: вершины общие, отбираются только треугольники. */
+function slice(mesh: T.Mesh, from: number, to: number) {
+  if (from === -Infinity && to === Infinity) return mesh.geometry;
+  const g = mesh.geometry.clone(),
+    p = g.attributes.position,
+    index = g.index!.array,
+    v = new T.Vector3(),
+    kept: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    const x = v.fromBufferAttribute(p, index[i]).applyMatrix4(mesh.matrixWorld).x;
+    if (x > from && x < to) kept.push(index[i], index[i + 1], index[i + 2]);
+  }
+  g.setIndex(kept);
+  return g;
+}
 export function Model({
   name,
   kit,
   tint,
   change,
   only,
+  from = -Infinity,
+  to = Infinity,
   ...group
 }: Group & {
+  /** Взять из набора только предметы, которые стоят между этими x. */
+  from?: number;
+  to?: number;
   name: string;
   kit: Materials;
   tint?: string;
@@ -33,13 +53,13 @@ export function Model({
       const mesh = o as T.Mesh;
       if (mesh.isMesh)
         out.push({
-          g: mesh.geometry,
+          g: slice(mesh, from, to),
           m: mesh.material as T.Material,
           at: mesh.matrixWorld,
         });
     });
     return out;
-  }, [scene]);
+  }, [scene, from, to]);
   return (
     <group {...group}>
       {parts.map(({ g, m, at }, i) => {

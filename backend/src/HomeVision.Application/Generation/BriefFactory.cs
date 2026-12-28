@@ -16,12 +16,12 @@ public static class BriefFactory
     public static (Brief? Brief, IReadOnlyList<string> Errors) CreateApartment(BriefDto dto, IReadOnlyList<RoomType> roomTypes)
     {
         if (dto.Apartment is not { } apartment)
-            return Fail("Поле apartment обязательно для квартиры.");
+            return Fail("Укажите либо площадь квартиры, либо её ширину и длину.");
 
         var hasArea = apartment is { TotalAreaM2: not null, WidthMm: null, LengthMm: null };
         var hasSides = apartment is { TotalAreaM2: null, WidthMm: not null, LengthMm: not null };
         if (!hasArea && !hasSides)
-            return Fail("В apartment укажите либо totalAreaM2, либо widthMm и lengthMm.");
+            return Fail("Укажите либо площадь квартиры, либо её ширину и длину.");
 
         var areaM2 = apartment.TotalAreaM2 ?? (long)apartment.WidthMm!.Value * apartment.LengthMm!.Value / (decimal)SquareMeter;
         if (areaM2 is < MinAreaM2 or > MaxAreaM2)

@@ -48,6 +48,40 @@ export function entrance(plan: Plan) {
     width: door.horizontal ? door.w : door.d,
   };
 }
+/** Двор для прогулки: своего участка у квартиры нет, поэтому она стоит на первом этаже среди газона. */
+export function withYard(plan: Plan): Plan {
+  const b = bounds(plan.floors[0].nodes),
+    gap = 9000;
+  return {
+    ...plan,
+    site: {
+      widthMm: b.w + gap * 2,
+      lengthMm: b.h + gap * 2,
+      houseOffset: { x: gap - b.x, y: gap - b.y },
+      objects: [],
+    },
+  };
+}
+/** Места по обе стороны входной двери, в координатах дома. */
+export function doorstep(plan: Plan) {
+  const e = entrance(plan);
+  if (!e) return null;
+  const o = plan.site!.houseOffset,
+    car = parking(plan);
+  const at = (l: number) => ({ x: e.x + e.dx * l, y: e.y + e.dy * l });
+  const free = (p: Point) => {
+    const me = { x: p.x - 400, y: p.y - 400, w: 800, h: 800 };
+    return (
+      !plan.site!.objects.some((s) => /garage|pool/i.test(s.type) && overlap(me, area(s))) &&
+      !(car && Math.hypot(car.x - p.x, car.y - p.y) < 3000)
+    );
+  };
+  const home = (p: Point) => ({ x: p.x - o.x, y: p.y - o.y });
+  return {
+    inside: home(at(-900)),
+    outside: home([3400, 2600, 1800].map(at).find(free) || at(1100)),
+  };
+}
 /** Плиты дорожки от крыльца до границы участка, в обход объектов сервера. */
 export function pathway(plan: Plan) {
   const e = entrance(plan),
@@ -119,6 +153,65 @@ export function parking(plan: Plan) {
         }
       }
   return null;
+}
+/** Предметы набора мебели для террасы: границы по x и середина в модели, размер, м. */
+const lounge = {
+  sofa: { from: -1.05, to: 1.08, x: 0.085, z: 0, w: 1.89, d: 1.96 },
+  left: { from: -9, to: -1.05, x: -1.64, z: 0.07, w: 1.1, d: 1.12 },
+  right: { from: 1.08, to: 9, x: 1.66, z: 0.06, w: 1.06, d: 1.08 },
+};
+/** Мебель на террасе. Перед дверью всегда остаётся свободный проход во всю глубину. */
+export function terraceSet(plan: Plan) {
+  const s = plan.site,
+    t = s?.objects.find((o) => /terrace/i.test(o.type));
+  if (!s || !t) return [];
+  const a = area(t),
+    door = pieces(plan.floors[0])
+      .filter((p) => p.kind === "door" && p.external)
+      .map((p) => ({ x: p.x + s.houseOffset.x, y: p.y + s.houseOffset.y, across: p.horizontal }))
+      .find((p) => overlap({ x: p.x - 1, y: p.y - 1, w: 2, h: 2 }, a, 400));
+  const across = door ? door.across : a.w >= a.h,
+    middle = { x: a.x + a.w / 2, y: a.y + a.h / 2 },
+    house = footprint(plan);
+  // Направление от дома: туда смотрит диван.
+  const out = across
+    ? { x: 0, y: Math.sign(middle.y - house.y - house.h / 2) || 1 }
+    : { x: Math.sign(middle.x - house.x - house.w / 2) || 1, y: 0 };
+  const start = across ? a.x : a.y,
+    end = start + (across ? a.w : a.h),
+    depth = across ? a.h : a.w,
+    at = door ? (across ? door.x : door.y) : start - 600,
+    turn = Math.atan2(out.x, out.y);
+  const sides = [
+    { from: start, to: at - 600 },
+    { from: at + 600, to: end },
+  ].sort((p, q) => q.to - q.from - (p.to - p.from));
+  const items: { x: number; y: number; w: number; h: number; k: number; turn: number; dx: number; dy: number; from: number; to: number }[] = [];
+  sides.forEach((side, i) => {
+    // Кресло стоит по другую сторону прохода и повёрнуто к дивану.
+    const toward = (sides[0].from - side.from) * (across ? Math.cos(turn) : -Math.sin(turn)),
+      v = i ? (toward > 0 ? lounge.left : lounge.right) : lounge.sofa,
+      k = Math.min(1, (side.to - side.from - 60) / (v.w * 1000), (depth - 300) / (v.d * 1000));
+    if (k < 0.75) return;
+    const u = (side.from + side.to) / 2,
+      far = (v.d * k * 1000) / 2 + 120 - depth / 2,
+      x = across ? u : middle.x + out.x * far,
+      y = across ? middle.y + out.y * far : u;
+    items.push({
+      x,
+      y,
+      w: (across ? v.w : v.d) * k * 1000,
+      h: (across ? v.d : v.w) * k * 1000,
+      k,
+      turn,
+      // Начало координат модели относительно середины предмета, м.
+      dx: -k * (v.x * Math.cos(turn) + v.z * Math.sin(turn)),
+      dy: -k * (v.z * Math.cos(turn) - v.x * Math.sin(turn)),
+      from: v.from,
+      to: v.to,
+    });
+  });
+  return items;
 }
 /** Деревья и кусты вдоль границ участка. Одинаковый план всегда даёт одинаковый сад. */
 export function planting(plan: Plan) {

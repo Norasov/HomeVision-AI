@@ -5,29 +5,20 @@ import {
   Building2,
   Car,
   House,
+  Minus,
   Plus,
   Sparkles,
   Trees,
-  Trash2,
   Umbrella,
   Warehouse,
   Waves,
 } from "lucide-react";
-import {
-  api,
-  go,
-  save,
-  read,
-  Action,
-  useData,
-  notice,
-  Data,
-  session,
-} from "./api";
+import { api, go, save, read, Action, useData, Data, session } from "./api";
 import { MapView, SiteView } from "./PlanDrawing";
 import { Tabs, Viewer } from "./Viewer";
 import { Facts, plural } from "./Cards";
 import type { Plan } from "./geometry";
+import { changeCount, roomsProblem, usualFloor } from "./brief";
 const sides = { north: "Север", east: "Восток", south: "Юг", west: "Запад" };
 const types: Record<string, string> = {
   living: "Гостиная",
@@ -43,7 +34,7 @@ const types: Record<string, string> = {
   corridor: "Коридор",
   hall: "Холл",
 };
-const initial = {
+export const initial = {
   mode: "apartment",
   apartment: { totalAreaM2: 65, entranceSide: "south" },
   house: { totalAreaM2: 160, floors: 2 },
@@ -54,9 +45,58 @@ const initial = {
   seed: "",
 };
 const steps = ["Пространство", "Комнаты", "Пожелания"];
+function Stepper({
+  name,
+  value,
+  max,
+  change,
+}: {
+  name: string;
+  value: number;
+  max: number;
+  change: (delta: number) => void;
+}) {
+  return (
+    <span className="stepper">
+      <button
+        type="button"
+        aria-label={"Убрать: " + name}
+        disabled={!value}
+        onClick={() => change(-1)}
+      >
+        <Minus />
+      </button>
+      <output>{value}</output>
+      <button
+        type="button"
+        aria-label={"Добавить: " + name}
+        disabled={value >= max}
+        onClick={() => change(1)}
+      >
+        <Plus />
+      </button>
+    </span>
+  );
+}
+/** Поля анкеты, которые сервер предлагает изменить, — словами. */
+const changeable: Record<string, string> = {
+  rooms: "набор комнат",
+  site: "размеры участка",
+  house: "размеры дома",
+  outdoor: "гараж, бассейн и другие объекты",
+  "house.floors": "число этажей",
+  "house.totalAreaM2": "площадь дома",
+  "house.widthMm": "ширину дома",
+  "house.lengthMm": "длину дома",
+  "apartment.totalAreaM2": "площадь квартиры",
+  "apartment.widthMm": "ширину квартиры",
+  "apartment.lengthMm": "длину квартиры",
+  "apartment.windowSides": "стороны с окнами",
+};
 export function Create({ project }: { project?: string }) {
   const [form, setForm] = useState<any>(() => read("form", initial)),
     [step, next] = useState(0),
+    [chosen, choose] = useState(""),
     [text, write] = useState(read("message", "") as string),
     [agree, allow] = useState(false),
     [chat, reply] = useState<string[]>([]),
@@ -78,20 +118,56 @@ export function Create({ project }: { project?: string }) {
   function group(k: string, v: any) {
     patch({ [k]: { ...form[k], ...v } });
   }
-  function room(i: number, v: any) {
+  const two = house && space.floors > 1;
+  // В двухэтажном доме комнаты стоят в столбце того этажа, куда их поставит сервер.
+  const list = two
+    ? form.rooms.map((r: any) => ({
+        ...r,
+        floor: r.floor || usualFloor(r.type),
+      }))
+    : form.rooms;
+  const order = (k: string) => Object.keys(types).indexOf(k) + 1 || 99;
+  const first = (k: string) => list.find((r: any) => r.type === k);
+  /** Сколько комнат этого типа всего или на одном этаже. */
+  function total(k: string, floor?: number | null) {
+    return list
+      .filter(
+        (r: any) =>
+          r.type === k && (floor === undefined || (r.floor || null) === floor),
+      )
+      .reduce((n: number, r: any) => n + r.count, 0);
+  }
+  function wishes(k: string) {
+    const r = first(k);
+    return [
+      r?.desiredAreaM2 && r.desiredAreaM2 + " м²",
+      r && !r.required && "по возможности",
+      two && total(k, null) > 0 && total(k, null) + " на любом этаже",
+    ]
+      .filter(Boolean)
+      .join(", ");
+  }
+  function count(k: string, delta: number, floor?: number | null) {
+    let next = changeCount(list, k, delta, floor);
+    // Без прихожей квартиру не построить, поэтому она появляется вместе с первой комнатой.
+    if (!house && !form.rooms.length && k !== "hallway")
+      next = changeCount(next, "hallway", 1);
+    patch({ rooms: next });
+  }
+  function detail(v: any) {
     patch({
-      rooms: form.rooms.map((r: any, n: number) =>
-        n === i ? { ...r, ...v } : r,
-      ),
+      rooms: list.map((r: any) => (r.type === chosen ? { ...r, ...v } : r)),
     });
   }
+  // Этаж имеет смысл только в двухэтажном доме: после смены анкеты он мог остаться от прежней.
+  const rooms = two ? list : list.map((r: any) => ({ ...r, floor: null }));
   const body = {
     mode: field,
     ...(house
       ? { site: form.site, house: space, outdoor: form.outdoor }
       : { apartment: space }),
     residents: form.residents,
-    rooms: form.rooms.length ? form.rooms : undefined,
+    rooms: rooms.length ? rooms : undefined,
     seed: form.seed || undefined,
   };
   function highlight(k: string) {
@@ -146,6 +222,12 @@ export function Create({ project }: { project?: string }) {
     save("message", "");
   }
   async function generate() {
+    const problem = roomsProblem(rooms, house, space.floors || 1);
+    if (problem) {
+      report([{ message: problem }]);
+      next(1);
+      return;
+    }
     pending(true);
     report([]);
     try {
@@ -157,7 +239,9 @@ export function Create({ project }: { project?: string }) {
             : [
                 {
                   message:
-                    "Подходящая планировка не найдена. Попробуйте изменить размеры или набор помещений.",
+                    house
+                      ? "Комнаты не поместились. Увеличьте площадь дома или уберите комнату с того этажа, где их больше."
+                      : "Комнаты не поместились. Увеличьте площадь квартиры или уберите одну комнату.",
                 },
               ],
         );
@@ -180,6 +264,12 @@ export function Create({ project }: { project?: string }) {
           <h1>
             {["Что создаём?", "Какие нужны комнаты?", "Последние детали"][step]}
           </h1>
+          {step === 0 && (
+            <p>
+              Не хочется заполнять анкету?{" "}
+              <a href="#ready">Выберите готовый проект</a>
+            </p>
+          )}
           <div className="steps">
             {steps.map((a, i) => (
               <button key={a} aria-pressed={step === i} onClick={() => next(i)}>
@@ -189,7 +279,11 @@ export function Create({ project }: { project?: string }) {
           </div>
           {issues.map((e, i) => (
             <p className="alert" key={i}>
-              {e.message} {e.canChange?.join(", ")}
+              {e.message}{" "}
+              {e.canChange?.length > 0 &&
+                "Можно изменить: " +
+                  e.canChange.map((k: string) => changeable[k] || k).join(", ") +
+                  "."}
             </p>
           ))}
           <form
@@ -274,8 +368,8 @@ export function Create({ project }: { project?: string }) {
                           group("house", { floors: +e.target.value })
                         }
                       >
-                        <option>1</option>
-                        <option>2</option>
+                        <option value={1}>Один этаж</option>
+                        <option value={2}>Два этажа: первый и второй</option>
                       </select>
                     </label>
                     {form.site.areaM2 ? (
@@ -357,102 +451,111 @@ export function Create({ project }: { project?: string }) {
             )}
             {step === 1 && (
               <div className={highlight("room")}>
-                {!form.rooms.length && (
-                  <p>
-                    Выберите комнаты или оставьте список пустым: тогда набор
-                    подберёт сервер.
-                  </p>
-                )}
-                <div className="chips">
-                  {Object.entries(names).map(([v, t]) => (
-                    <button
-                      type="button"
-                      key={v}
-                      onClick={() =>
-                        patch({
-                          rooms: [
-                            ...form.rooms,
-                            { type: v, count: 1, required: true },
-                          ],
-                        })
-                      }
-                    >
-                      <Plus /> {t}
-                    </button>
-                  ))}
-                </div>
-                {form.rooms.map((r: any, i: number) => (
-                  <div key={i} className="room">
-                    <div className="row">
-                      <b>{names[r.type]}</b>
-                      <button
-                        type="button"
-                        className="icon"
-                        aria-label={"Удалить: " + names[r.type]}
-                        onClick={() =>
-                          patch({
-                            rooms: form.rooms.filter(
-                              (_: unknown, j: number) => j !== i,
-                            ),
-                          })
+                <p>
+                  {!form.rooms.length
+                    ? "Можно ничего не выбирать: тогда набор комнат подберёт сервер."
+                    : roomsProblem(rooms, house, space.floors || 1) ||
+                      "Нажмите на название выбранной комнаты, чтобы задать площадь." +
+                        (two
+                          ? " Прихожую, холл и лестницу сервер добавит сам."
+                          : "")}
+                </p>
+                <div className={two ? "picker two" : "picker"}>
+                  {two && (
+                    <div className="head">
+                      <span>1 этаж</span>
+                      <span>2 этаж</span>
+                    </div>
+                  )}
+                  {Object.keys(names)
+                    .sort((x, y) => order(x) - order(y))
+                    .filter(
+                      (k) => house || total(k) || !/^(corridor|hall)$/.test(k),
+                    )
+                    .map((k) => (
+                      <div
+                        key={k}
+                        className={
+                          (total(k) ? "on " : "") + (chosen === k ? "open" : "")
                         }
                       >
-                        <Trash2 />
-                      </button>
-                    </div>
-                    <div className="pair">
-                      <label>
-                        Количество
-                        <input
-                          type="number"
-                          min={1}
-                          max={15}
-                          required
-                          value={r.count || ""}
-                          onChange={(e) => room(i, { count: +e.target.value })}
-                        />
-                      </label>
-                      <label>
-                        Площадь, м²
-                        <input
-                          placeholder="Авто"
-                          type="number"
-                          min="1"
-                          step=".1"
-                          value={r.desiredAreaM2 || ""}
-                          onChange={(e) =>
-                            room(i, { desiredAreaM2: +e.target.value || null })
-                          }
-                        />
-                      </label>
-                    </div>
-                    {house && (
-                      <label>
-                        Этаж
-                        <select
-                          value={r.floor || ""}
-                          onChange={(e) =>
-                            room(i, { floor: +e.target.value || null })
-                          }
+                        <button
+                          type="button"
+                          className="name"
+                          disabled={!total(k)}
+                          aria-expanded={chosen === k}
+                          onClick={() => choose(chosen === k ? "" : k)}
                         >
-                          <option value="">Любой</option>
-                          <option>1</option>
-                          {space.floors > 1 && <option>2</option>}
-                        </select>
-                      </label>
+                          {names[k]}
+                          <small>{wishes(k)}</small>
+                        </button>
+                        {(two ? [1, 2] : [undefined]).map((f) =>
+                          // Прихожая бывает только на первом этаже, холл — только на втором.
+                          f &&
+                          k.startsWith("hall") &&
+                          f !== usualFloor(k) &&
+                          !total(k, f) ? (
+                            <span key={f} />
+                          ) : (
+                            <Stepper
+                              key={f || 0}
+                              name={names[k] + (f ? ", " + f + " этаж" : "")}
+                              value={total(k, f)}
+                              max={k.startsWith("hall") ? 1 : 15}
+                              change={(d) => count(k, d, f)}
+                            />
+                          ),
+                        )}
+                      </div>
+                    ))}
+                </div>
+                {total(chosen) > 0 && (
+                  <fieldset className="details">
+                    <legend>{names[chosen]}</legend>
+                    <label>
+                      Площадь каждой, м²
+                      <input
+                        placeholder="Авто"
+                        type="number"
+                        min="1"
+                        max="300"
+                        step=".1"
+                        value={first(chosen).desiredAreaM2 || ""}
+                        onChange={(e) =>
+                          detail({ desiredAreaM2: +e.target.value || null })
+                        }
+                      />
+                    </label>
+                    {two && !usualFloor(chosen) && (
+                      <div className="any">
+                        На любом этаже
+                        <Stepper
+                          name={names[chosen] + ", любой этаж"}
+                          value={total(chosen, null)}
+                          max={15}
+                          change={(d) => count(chosen, d, null)}
+                        />
+                      </div>
                     )}
                     <label className="check">
                       <input
                         type="checkbox"
-                        checked={r.required}
-                        onChange={(e) =>
-                          room(i, { required: e.target.checked })
-                        }
+                        checked={first(chosen).required}
+                        onChange={(e) => detail({ required: e.target.checked })}
                       />
                       Обязательная
                     </label>
-                  </div>
-                ))}
+                  </fieldset>
+                )}
+                {form.rooms.length > 0 && (
+                  <button
+                    type="button"
+                    className="link clear"
+                    onClick={() => patch({ rooms: [] })}
+                  >
+                    Очистить и подобрать автоматически
+                  </button>
+                )}
               </div>
             )}
             {step === 2 && (
@@ -465,9 +568,25 @@ export function Create({ project }: { project?: string }) {
                   м²
                 </h3>
                 <p>
-                  {form.rooms
-                    .map((r: any) => names[r.type] + " × " + r.count)
-                    .join(" · ") || "Автоматический подбор комнат"}
+                  {!list.length && "Автоматический подбор комнат"}
+                  {(two ? [1, 2, null] : [undefined]).map((f) => {
+                    const some = list
+                      .filter((r: any) => f === undefined || r.floor === f)
+                      .map((r: any) => names[r.type] + " × " + r.count)
+                      .join(" · ");
+                    return (
+                      some && (
+                        <span className="level" key={f ?? 0}>
+                          {f === undefined
+                            ? ""
+                            : f
+                              ? f + " этаж: "
+                              : "Любой этаж: "}
+                          {some}
+                        </span>
+                      )
+                    );
+                  })}
                 </p>
                 {house && (
                   <div className="tiles">
@@ -493,7 +612,10 @@ export function Create({ project }: { project?: string }) {
                               onChange={(e) =>
                                 group("outdoor", {
                                   [k]: e.target.checked
-                                    ? { required: true, ...(cars && { value: 1 }) }
+                                    ? {
+                                        required: true,
+                                        ...(cars && { value: 1 }),
+                                      }
                                     : null,
                                 })
                               }
@@ -505,7 +627,10 @@ export function Create({ project }: { project?: string }) {
                               value={value.value}
                               onChange={(e) =>
                                 group("outdoor", {
-                                  [k]: { value: +e.target.value, required: true },
+                                  [k]: {
+                                    value: +e.target.value,
+                                    required: true,
+                                  },
                                 })
                               }
                             >
@@ -595,7 +720,11 @@ export function Preview({ plan }: { plan: Plan }) {
         {levels.length > 1 && (
           <div className="levels" role="group" aria-label="Этаж">
             {levels.map(([i, t]) => (
-              <button key={i} aria-pressed={level === i} onClick={() => floor(i)}>
+              <button
+                key={i}
+                aria-pressed={level === i}
+                onClick={() => floor(i)}
+              >
                 {t}
               </button>
             ))}
@@ -629,6 +758,20 @@ function about(plan: Plan) {
     plural(count(/bath/i), "санузел", "санузла", "санузлов"),
   ];
 }
+/** Создаёт проект из варианта запуска и открывает его. Гостю сохраняет ключ черновика. */
+export async function storeProject(payload: {
+  runId: string;
+  variantNumber: number;
+  title: string;
+}) {
+  const r = await api("projects", payload);
+  if (r.draftKey)
+    save("drafts", {
+      ...read("drafts", {}),
+      [r.id]: { title: payload.title, key: r.draftKey },
+    });
+  go("project/" + r.id, session() ? "" : "Черновик сохранён в этом браузере.");
+}
 export function Result({ run, project }: { run: any; project?: string }) {
   const [idx, pick] = useState(0),
     [title, name] = useState("Моя планировка");
@@ -648,14 +791,7 @@ export function Result({ run, project }: { run: any; project?: string }) {
       go("project/" + project);
       return;
     }
-    const r = await api("projects", { ...payload, title });
-    if (r.draftKey)
-      save("drafts", {
-        ...read("drafts", {}),
-        [r.id]: { title, key: r.draftKey },
-      });
-    if (!session()) notice("Черновик сохранён в этом браузере.");
-    go("project/" + r.id);
+    await storeProject({ ...payload, title });
   }
   return (
     <main className="page">

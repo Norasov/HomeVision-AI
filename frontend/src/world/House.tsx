@@ -4,11 +4,12 @@ import { useEffect, useMemo } from "react";
 import * as T from "three";
 import { bounds, pieces, type Floor, type Plan } from "../geometry";
 import { Boxes, type Solid } from "./Boxes";
+import { Gable } from "./Gable";
 import { Model } from "./Interior";
 import { lights } from "./light";
 import type { Materials } from "./materials";
 import { Opening, Walls } from "./Shell";
-import { entrance, parking, pathway, planting } from "./site";
+import { entrance, parking, pathway, planting, terraceSet } from "./site";
 type Piece = ReturnType<typeof pieces>[number];
 /** Светящийся плафон на улице. */
 function Glow({ list, on, kit }: { list: Solid[]; on: number; kit: Materials }) {
@@ -113,11 +114,32 @@ export function Cladding({
 }) {
   const parts = useMemo(() => {
     const slats: Solid[] = [],
-      boards: Solid[] = [];
+      boards: Solid[] = [],
+      frames: Solid[] = [];
     plan.floors.slice(0, level + 1).forEach((f) => {
       const b = bounds(f.nodes),
         y0 = f.elevationMm / 1000,
         H = f.heightMm / 1000;
+      // Окна обрамлены глубокими коробами: на гладком фасаде появляются тени.
+      for (const p of pieces(f).filter((p) => p.external && p.kind === "window")) {
+        const l = (p.horizontal ? p.w : p.d) / 1000 + 0.12,
+          y = y0 + (p.low + p.high) / 2000,
+          h = (p.high - p.low) / 1000 + 0.12,
+          out = 0.26,
+          sign = p.horizontal ? Math.sign(p.y - b.y - b.h / 2) : Math.sign(p.x - b.x - b.w / 2),
+          face = ((p.horizontal ? p.d : p.w) / 2000 + out / 2) * sign;
+        for (const [s, v, wide, high] of [
+          [-l / 2, 0, 0.07, h],
+          [l / 2, 0, 0.07, h],
+          [0, h / 2, l + 0.07, 0.07],
+          [0, -h / 2, l + 0.07, 0.07],
+        ])
+          frames.push(
+            p.horizontal
+              ? [p.x / 1000 + s, y + v, p.y / 1000 + face, wide, high, out]
+              : [p.x / 1000 + face, y + v, p.y / 1000 + s, out, high, wide],
+          );
+      }
       const walls = pieces(f).filter((p) => p.external && p.kind === "wall" && p.high - p.low > f.heightMm * 0.9);
       // На каждом этаже рейками закрыт один простенок с каждой длинной стороны.
       for (const side of [
@@ -147,7 +169,7 @@ export function Cladding({
         );
       }
     });
-    return { slats, boards };
+    return { slats, boards, frames };
   }, [plan, level]);
   const b = bounds(plan.floors[0].nodes),
     e = entrance(plan),
@@ -155,6 +177,7 @@ export function Cladding({
   return (
     <>
       <Boxes m={kit.get("walnut")} list={parts.slats} />
+      <Boxes m={kit.get("dark", { color: "#3a332d", roughness: 0.55 })} list={parts.frames} />
       <Boxes m={kit.get("dark", { color: "#2a231e" })} list={parts.boards} cast={false} />
       {/* Цоколь поднимает дом над газоном. */}
       <Boxes
@@ -434,14 +457,19 @@ function Garage({ w, d, kit, lamp }: { w: number; d: number; kit: Materials; lam
       />
       <Boxes m={kit.get("dark")} list={[[0, H / 2, d / 2 - 0.16, door, H, 0.02]]} cast={false} />
       <Boxes
-        m={metal}
-        list={[
-          [0, H + 0.07, 0, w + 0.24, 0.16, d + 0.24],
-          [0, H + 0.19, -d / 2 - 0.06, w + 0.24, 0.1, 0.12],
-          [0, H + 0.19, d / 2 + 0.06, w + 0.24, 0.1, 0.12],
-          [-w / 2 - 0.06, H + 0.19, 0, 0.12, 0.1, d + 0.24],
-          [w / 2 + 0.06, H + 0.19, 0, 0.12, 0.1, d + 0.24],
-        ]}
+        m={kit.get("walnut")}
+        list={Array.from({ length: Math.floor((w * 0.6) / 0.095) }, (_, i): Solid => [(i + 0.5) * 0.095 - w * 0.3, H / 2 + 0.1, -d / 2 - 0.03, 0.06, H - 0.3, 0.045])}
+      />
+      {/* Крыша, рейки и окна те же, что у дома: гараж выглядит его частью. */}
+      <group position-y={H} rotation-y={-Math.PI / 2}>
+        <Gable l={d} d={w} kit={kit} lamp={lamp} over={0.4} />
+      </group>
+      <Boxes m={kit.get("asphalt", { color: "#6f6a63" })} list={[-1, 1].map((k): Solid => [k * (w / 2 + 0.01), 0.15, 0, 0.06, 0.34, d + 0.04])} />
+      <Boxes m={metal} list={[-1, 1].flatMap((k) => [-1, 1].map((z): Solid => [k * (w / 2 + 0.06), 1.75, z * d * 0.22, 0.14, 0.92, 1.42]))} />
+      <Boxes
+        cast={false}
+        m={kit.get("matte", { color: "#4a4038", roughness: 0.15, emissive: new T.Color("#ffac5e"), emissiveIntensity: lamp * 0.9 + 0.02 })}
+        list={[-1, 1].flatMap((k) => [-1, 1].map((z): Solid => [k * (w / 2 + 0.125), 1.75, z * d * 0.22, 0.02, 0.8, 1.3]))}
       />
       <Glow kit={kit} on={lamp} list={[-1, 1].map((k): Solid => [k * (w / 2 - 0.18), 2.05, d / 2 + 0.03, 0.08, 0.3, 0.07])} />
       <pointLight position={[0, 2.1, d / 2 + 0.8]} color="#ffb870" intensity={lamp * 4} distance={7} />
@@ -475,25 +503,9 @@ function Canopy({ w, d, kit, lamp }: { w: number; d: number; kit: Materials; lam
   );
 }
 function Terrace({ w, d, kit }: { w: number; d: number; kit: Materials }) {
-  // Комплект мебели уменьшается под террасу и стоит вдоль её длинной стороны.
-  const long = Math.max(w, d),
-    short = Math.min(w, d),
-    k = Math.min(1, (long - 0.5) / 4.39, (short - 0.5) / 1.96);
   return (
     <group>
       <Boxes m={kit.get("deck")} along={w > d ? "x" : "z"} list={[[0, 0, 0, w, 0.14, d]]} />
-      {k > 0.55 && (
-        <Model
-          name="outdoor/lounge_set"
-          kit={kit}
-          tint="#e6d9c4"
-          only={/Fabric/}
-          change={{ map: null }}
-          position-y={0.07}
-          rotation-y={w > d ? 0 : Math.PI / 2}
-          scale={Math.max(k, 0.8)}
-        />
-      )}
       <Model name="furniture/plant_tall" kit={kit} position={[-w / 2 + 0.4, 0.07, -d / 2 + 0.4]} scale={0.9} />
     </group>
   );
@@ -506,6 +518,7 @@ export function Site({ plan, kit, mode, walk }: { plan: Plan; kit: Materials; mo
     lamp = lights[mode].lamps;
   const garden = useMemo(() => planting(plan), [plan]),
     slabs = useMemo(() => pathway(plan), [plan]),
+    furniture = useMemo(() => terraceSet(plan), [plan]),
     e = entrance(plan),
     car = useMemo(() => parking(plan), [plan]);
   const kinds = useMemo(
@@ -608,6 +621,21 @@ export function Site({ plan, kit, mode, walk }: { plan: Plan; kit: Materials; mo
           </group>
         );
       })}
+      {furniture.map((v, i) => (
+        <Model
+          key={i}
+          name="outdoor/lounge_set"
+          kit={kit}
+          tint="#e6d9c4"
+          only={/Fabric/}
+          change={{ map: null }}
+          from={v.from}
+          to={v.to}
+          position={[v.x / 1000 + v.dx, 0.16, v.y / 1000 + v.dy]}
+          rotation-y={v.turn}
+          scale={v.k}
+        />
+      ))}
       {car && (
         <Model
           name="vehicles/suv"

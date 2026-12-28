@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Search, SlidersHorizontal } from "lucide-react";
 import {
   Action,
@@ -16,6 +17,7 @@ import {
 } from "./api";
 import { Card, Facts, plural } from "./Cards";
 import { Preview } from "./Create";
+import { ReadyCards } from "./Ready";
 const links = {
   projects: "Мои проекты",
   published: "Публикации",
@@ -165,9 +167,35 @@ function Draft({ id, title, mine }: { id: string; title: string; mine: boolean }
     </Card>
   );
 }
+/**
+ * Свои публикации. Список с сервера автора не называет, поэтому он проверяется по самой публикации.
+ * Скрытых в списке нет: их добавляют номера, запомненные в этом браузере.
+ * shortcut: проверяются 50 последних публикаций сайта; когда их станет больше, нужен метод API «мои публикации».
+ */
+async function ownListings(userId: string) {
+  const ids: string[] = [
+    ...read("mine." + userId, []),
+    ...(await api("listings?pageSize=50")).map((l: any) => l.id),
+  ];
+  const all = await Promise.all(
+    // Снятая публикация отвечает ошибкой: её просто нет в списке.
+    [...new Set(ids)].map((i) => api("listings/" + i).catch(() => null)),
+  );
+  return all.filter((l) => l?.authorId === userId);
+}
 function Mine({ id }: { id: string }) {
-  const ids: string[] = read("mine." + id, []);
-  if (!ids.length)
+  const q = useQuery({
+    queryKey: ["mine", id],
+    queryFn: () => ownListings(id),
+  });
+  if (q.isPending) return <p role="status">Загружаем…</p>;
+  if (q.error)
+    return (
+      <div className="alert" role="alert">
+        {q.error.message} <button onClick={() => q.refetch()}>Повторить</button>
+      </div>
+    );
+  if (!q.data.length)
     return (
       <div className="empty">
         <h2>Публикаций пока нет</h2>
@@ -178,21 +206,12 @@ function Mine({ id }: { id: string }) {
       </div>
     );
   return (
-    <>
-      <p>Публикации, созданные в этом браузере.</p>
-      <div className="cards">
-        {ids.map((i) => (
-          <Published key={i} id={i} />
-        ))}
-      </div>
-    </>
+    <div className="cards">
+      {q.data.map((l) => (
+        <Offer key={l.id} l={l} />
+      ))}
+    </div>
   );
-}
-function Published({ id }: { id: string }) {
-  const q = useData("listings/" + id),
-    l = q.data?.data;
-  if (q.isError) return null;
-  return <Offer l={{ id, ...l }} />;
 }
 /** Карточка публикации в каталоге и в списке своих работ. */
 function Offer({ l }: { l: any }) {
@@ -475,6 +494,12 @@ export function Market() {
           </div>
         )}
       </Data>
+      {!query && (
+        <section className="ready">
+          <h2>Готовые проекты HomeVision</h2>
+          <ReadyCards />
+        </section>
+      )}
     </main>
   );
 }

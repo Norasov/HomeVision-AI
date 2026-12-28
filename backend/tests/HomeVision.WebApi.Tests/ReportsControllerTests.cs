@@ -41,6 +41,23 @@ public class ReportsControllerTests(ApiFactory factory) : IClassFixture<ApiFacto
         await JsonAssert.GenericResponseAsync(forGuest, HttpStatusCode.Unauthorized);
     }
 
+    [Fact]
+    public async Task GetToday_ByRole_IsClosedForCustomer()
+    {
+        // Arrange
+        var admin = await factory.LoginAsync(ApiFactory.AdminEmail);
+        var customer = await factory.CreateUserClientAsync(ApiFactory.CreateEmail());
+
+        // Act
+        var forAdmin = await admin.GetAsync(Reports + "/today");
+        var forCustomer = await customer.GetAsync(Reports + "/today");
+
+        // Assert
+        var body = await JsonAssert.GenericResponseAsync(forAdmin, HttpStatusCode.OK);
+        Assert.Equal(DateTime.UtcNow.ToString("yyyy-MM-dd"), body["data"]!["date"]!.GetValue<string>());
+        await JsonAssert.GenericResponseAsync(forCustomer, HttpStatusCode.Forbidden);
+    }
+
     // Раздел 9.2 ТЗ, Ф-05
     [Theory]
     [InlineData("CleanupRunsJob", 2, 0)]

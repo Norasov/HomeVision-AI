@@ -223,6 +223,24 @@ const sample: Floor = {
 };
 export const demo: Plan = { mode: "apartment", floors: [sample] };
 
+/** Лестница вокруг площадки у двери: три марша и две поворотные площадки. Все размеры вдоль длинной стороны. */
+function stairsAround(door: number, L: number, landing: number) {
+  const pad = 450,
+    count = (l: number) => Math.max(1, Math.round(l / 240)),
+    first = count(L - landing - door - pad),
+    second = count(L - 2 * landing),
+    third = count(door - pad - landing);
+  return {
+    door,
+    pad,
+    first,
+    second,
+    third,
+    /** На какой по счёту ступени находятся поворотные площадки. */
+    turn: [first + 1, first + second + 2],
+    steps: first + second + third + 3,
+  };
+}
 /** Local Z runs from the door to the intermediate landing, X across both flights. */
 export function stairFrame(s: Rect, lower: Floor) {
   const wide = s.widthMm > s.lengthMm,
@@ -234,9 +252,22 @@ export function stairFrame(s: Rect, lower: Floor) {
   const door = pieces(lower)
     .filter((b) => b.kind === "door")
     .sort((a, b) => dist(a) - dist(b))[0];
-  const flip = door && (wide ? door.x > cx : door.y > cz);
-  const angle = (wide ? Math.PI / 2 : 0) + (flip ? Math.PI : 0);
   const landing = Math.min(880, L * 0.245);
+  // Дверь посередине длинной стороны: у неё нужна площадка, а марши идут вокруг.
+  const aside =
+    !!door &&
+    door.horizontal === wide &&
+    Math.abs(wide ? door.x - cx : door.y - cz) < L / 2 - landing - 450;
+  const flip =
+    door &&
+    (aside
+      ? wide
+        ? door.y > cz
+        : door.x > cx
+      : wide
+        ? door.x > cx
+        : door.y > cz);
+  const angle = (wide ? Math.PI / 2 : 0) + (flip ? Math.PI : 0);
   function local(p: Point) {
     const x = p.x - cx,
       z = p.y - cz;
@@ -245,9 +276,46 @@ export function stairFrame(s: Rect, lower: Floor) {
       along: L / 2 + x * Math.sin(angle) + z * Math.cos(angle),
     };
   }
+  /** Точка из координат лестницы: поперёк и вдоль от её середины. */
+  const place = (across: number, z: number) => ({
+    x: cx + Math.cos(angle) * across + Math.sin(angle) * z,
+    y: cz - Math.sin(angle) * across + Math.cos(angle) * z,
+  });
+  const around = aside ? stairsAround(local(door!).along, L, landing) : null;
+  /** Где человек встаёт, когда попадает на лестницу, и куда смотрит. */
+  const start = (level: number) =>
+    around
+      ? {
+          p: place(-W / 4, around.door - L / 2),
+          yaw: angle + (level ? 0 : Math.PI),
+        }
+      : {
+          p: place((W / 4) * (level ? 1 : -1), (landing - L) / 2),
+          yaw: angle + Math.PI,
+        };
   function sample(p: Point, level: number) {
     const { across, along } = local(p);
     if (Math.abs(across) > W / 2 || along < 0 || along > L) return null;
+    if (around) {
+      const { door, pad, turn, steps } = around,
+        middle = along > landing && along < L - landing,
+        ramp = (from: number, to: number, a: number, b: number) =>
+          (a + ((b - a) * (along - from)) / (to - from)) / steps;
+      let t = level;
+      if (along >= L - landing) t = turn[0] / steps;
+      else if (along <= landing) t = turn[1] / steps;
+      else if (across > 0) t = ramp(L - landing, landing, turn[0], turn[1] - 1);
+      else if (along > door + pad) t = ramp(door + pad, L - landing, 0, turn[0] - 1);
+      else if (along < door - pad) t = ramp(door - pad, landing, steps, turn[1]);
+      const now = Number(t > 0.5);
+      return {
+        // Между маршами перила, а под верхним маршем и над нижним прохода нет.
+        forbidden:
+          (middle && Math.abs(across) < 85) || (across <= 0 && now !== level),
+        offset: t - level,
+        level: now,
+      };
+    }
     const t = Math.min(1, Math.max(0, (along - landing) / (L - 2 * landing)));
     const middle = t === 1;
     const forbidden =
@@ -258,5 +326,5 @@ export function stairFrame(s: Rect, lower: Floor) {
       level: middle && Math.abs(across) > 85 ? Number(across > 0) : level,
     };
   }
-  return { angle, cx, cz, W, L, landing, sample };
+  return { angle, cx, cz, W, L, landing, around, start, sample };
 }

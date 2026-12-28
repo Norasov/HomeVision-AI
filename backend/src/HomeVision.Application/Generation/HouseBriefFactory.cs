@@ -23,9 +23,9 @@ public static class HouseBriefFactory
         BriefDto dto, IReadOnlyList<RoomType> roomTypes, GenerationSettings settings)
     {
         if (dto.Site is not { } site)
-            return Fail("Поле site обязательно для дома.");
+            return Fail("Укажите либо площадь участка, либо его ширину и длину.");
         if (!HasAreaOrSides(site.AreaM2, site.WidthMm, site.LengthMm))
-            return Fail("В site укажите либо areaM2, либо widthMm и lengthMm.");
+            return Fail("Укажите либо площадь участка, либо его ширину и длину.");
 
         var siteAreaM2 = site.AreaM2 ?? ToM2(site.WidthMm!.Value, site.LengthMm!.Value);
         if (siteAreaM2 is < MinSiteAreaM2 or > MaxSiteAreaM2)
@@ -38,12 +38,12 @@ public static class HouseBriefFactory
             ? (site.WidthMm!.Value, site.LengthMm!.Value)
             : AlongStreet(street, RoundedRoot(siteAreaMm2 * 2 / 3), RoundedRoot(siteAreaMm2 * 3 / 2));
         if (Math.Min(siteWidthMm, siteLengthMm) < MinSiteSideMm)
-            return Fail($"Сторона участка — от {MinSiteSideMm} мм.");
+            return Fail($"Сторона участка — от {MinSiteSideMm / 1000} м.");
 
         var house = dto.House ?? new HouseDto();
         var hasNoSize = house is { TotalAreaM2: null, WidthMm: null, LengthMm: null };
         if (!hasNoSize && !HasAreaOrSides(house.TotalAreaM2, house.WidthMm, house.LengthMm))
-            return Fail("В house укажите либо totalAreaM2, либо widthMm и lengthMm.");
+            return Fail("Укажите либо площадь дома, либо его ширину и длину.");
         if (house.TotalAreaM2 is < MinHouseAreaM2 or > MaxHouseAreaM2)
             return Fail(HouseAreaError);
 
@@ -83,7 +83,7 @@ public static class HouseBriefFactory
         }
 
         if (Math.Min(widthMm, lengthMm) < MinHouseSideMm)
-            return Fail($"Сторона дома — от {MinHouseSideMm} мм.");
+            return Fail($"Сторона дома — от {MinHouseSideMm / 1000} м.");
 
         if (house.TotalAreaM2 is null && ToM2(widthMm, lengthMm) * house.Floors is (< MinHouseAreaM2 or > MaxHouseAreaM2))
             return Fail(HouseAreaError);

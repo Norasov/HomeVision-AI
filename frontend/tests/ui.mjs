@@ -125,7 +125,7 @@ try {
   await p.getByText("Версии", { exact: true }).waitFor();
   await shot("project");
   await click("Маркетплейс");
-  await p.locator(".listing a").click();
+  await p.locator("main > .cards .listing a").click();
   await p.locator(".preview").waitFor();
   await shot("listing");
   await click("HomeVision AI");

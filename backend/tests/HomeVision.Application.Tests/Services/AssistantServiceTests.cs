@@ -32,7 +32,7 @@ public class AssistantServiceTests
         Assert.Equal(200, response.Code);
         Assert.Same(brief, response.Data!.Brief);
         Assert.Equal("Какой у вас участок?", response.Data.Question);
-        Assert.Contains("site", Assert.Single(response.Data.Problems));
+        Assert.Contains("площадь участка", Assert.Single(response.Data.Problems));
     }
 
     [Fact]

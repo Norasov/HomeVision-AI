@@ -80,6 +80,27 @@ public class UsageReportServiceTests
         Assert.Equal([Date.AddDays(2), Date.AddDays(1)], page.Data!.Select(r => r.Date));
     }
 
+    [Fact]
+    public async Task GetToday_RunsOfTwoDays_CountsTodayAndSavesNothing()
+    {
+        // Arrange
+        var now = DateTime.UtcNow;
+        _context.AddRange(
+            CreateRun(GenerationRunStatus.Success, 100, now),
+            CreateRun(GenerationRunStatus.Conflict, 300, now),
+            CreateRun(GenerationRunStatus.Success, 9000, now.AddDays(-1)),
+            new Project { CreatedAt = now });
+        await _context.SaveChangesAsync();
+
+        // Act
+        var today = (await CreateService().GetTodayAsync(CancellationToken.None)).Data!;
+
+        // Assert
+        Assert.Equal((DateOnly.FromDateTime(now), 2, 1, 1, 0), (today.Date, today.Runs, today.Succeeded, today.Conflicts, today.NotFound));
+        Assert.Equal((200, 1), (today.AverageDurationMs, today.NewProjects));
+        Assert.False(await _context.UsageReports.AnyAsync());
+    }
+
     private UsageReportService CreateService() => new(_context);
 
     private static GenerationRun CreateRun(GenerationRunStatus status, long durationMs, DateTime createdAt) =>

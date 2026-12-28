@@ -11,6 +11,28 @@ public class UsageReportService(AppDbContext context) : IUsageReportService
 {
     public async Task CreateAsync(DateOnly date, CancellationToken cancellationToken)
     {
+        var totals = await CalculateAsync(date, cancellationToken);
+        var report = await context.UsageReports.SingleOrDefaultAsync(r => r.Date == date, cancellationToken);
+        if (report is null)
+        {
+            report = new UsageReport { Date = date };
+            context.UsageReports.Add(report);
+        }
+
+        report.Runs = totals.Runs;
+        report.Succeeded = totals.Succeeded;
+        report.Conflicts = totals.Conflicts;
+        report.NotFound = totals.NotFound;
+        report.AverageDurationMs = totals.AverageDurationMs;
+        report.NewProjects = totals.NewProjects;
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<GenericResponse<UsageReportDto>> GetTodayAsync(CancellationToken cancellationToken) =>
+        GenericResponse<UsageReportDto>.Ok(await CalculateAsync(DateOnly.FromDateTime(DateTime.UtcNow), cancellationToken));
+
+    private async Task<UsageReportDto> CalculateAsync(DateOnly date, CancellationToken cancellationToken)
+    {
         var from = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var to = from.AddDays(1);
 
@@ -28,20 +50,16 @@ public class UsageReportService(AppDbContext context) : IUsageReportService
             })
             .SingleOrDefaultAsync(cancellationToken);
 
-        var report = await context.UsageReports.SingleOrDefaultAsync(r => r.Date == date, cancellationToken);
-        if (report is null)
+        return new UsageReportDto
         {
-            report = new UsageReport { Date = date };
-            context.UsageReports.Add(report);
-        }
-
-        report.Runs = totals?.Runs ?? 0;
-        report.Succeeded = totals?.Succeeded ?? 0;
-        report.Conflicts = totals?.Conflicts ?? 0;
-        report.NotFound = totals?.NotFound ?? 0;
-        report.AverageDurationMs = (long)(totals?.AverageDurationMs ?? 0);
-        report.NewProjects = await context.Projects.CountAsync(p => p.CreatedAt >= from && p.CreatedAt < to, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
+            Date = date,
+            Runs = totals?.Runs ?? 0,
+            Succeeded = totals?.Succeeded ?? 0,
+            Conflicts = totals?.Conflicts ?? 0,
+            NotFound = totals?.NotFound ?? 0,
+            AverageDurationMs = (long)(totals?.AverageDurationMs ?? 0),
+            NewProjects = await context.Projects.CountAsync(p => p.CreatedAt >= from && p.CreatedAt < to, cancellationToken)
+        };
     }
 
     public Task<PagedResponse<List<UsageReportDto>>> GetPageAsync(PageQuery page, CancellationToken cancellationToken) =>

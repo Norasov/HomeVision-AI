@@ -84,7 +84,8 @@ public/drive.mp4 — горизонтальный монтаж первых 300 
 
 ### Персонаж и деревья
 
-- characters/mannequin.glb — скелет и движения из Universal Animation Library, автор Quaternius, CC0. Источник: https://quaternius.com.
+- characters/man.glb — Male_Adult_08 и движения m_idle_breathe_01, m_walk_neutral, m_run_neutral из Microsoft Rocketbox, лицензия MIT, текст в characters/man-LICENSE.txt. Источник: https://github.com/microsoft/Microsoft-Rocketbox. Текстуры уменьшены до 1024, модель сжата.
+- characters/mannequin.glb — прежний персонаж, приложение его больше не загружает. Скелет и движения из Universal Animation Library, автор Quaternius, CC0. Источник: https://quaternius.com.
 - outdoor/ash1, ash2, oak, aspen, bush, bush2 и textures/grass/trees_far.webp — построены генератором ez-tree, автор Daniel Greenheck, MIT. Источник: https://github.com/dgreenheck/ez-tree.
 
 ## Текстуры (public/textures)

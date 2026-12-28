@@ -63,9 +63,9 @@ try {
   await p.waitForURL("**/#listing/*");
   await ready(".preview");
   await click("Маркетплейс");
-  await ready(".listing .map");
+  await ready("main > .cards .listing .map");
   await shot("market");
-  await p.locator(".listing a").first().click();
+  await p.locator("main > .cards .listing a").first().click();
   await click("Скопировать в проекты");
   await p.waitForURL("**/#project/*");
   await ready(".preview");

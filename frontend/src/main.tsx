@@ -12,6 +12,7 @@ import { Create, Result, Preview } from "./Create";
 import { Home, Viewer } from "./Viewer";
 import { demo, type Room } from "./geometry";
 import { Library, Project, Market, Listing } from "./Library";
+import { Ready } from "./Ready";
 import { Account, Admin } from "./Account";
 const route = () =>
   location.hash.slice(1) || location.pathname.slice(1) || "home";
@@ -99,6 +100,8 @@ function App() {
           </Data>
         );
       }
+      case "ready":
+        return <Ready id={id} />;
       case "market":
         return <Market />;
       case "listing":
