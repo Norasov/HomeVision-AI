@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeVision: макет главной</title>
+<meta name="claude:search" content="Интерактивный макет главной страницы сервиса планировок. На зелёном макетном коврике лежит чертёж квартиры 65 м², жёлтой линейкой его стены поднимают из плана в 3D-макет. Внутрь можно зайти и ходить от первого лица или с деревянным манекеном.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:SHRP,wght@100,400;100,500;100,650&display=swap">
+<style>
+:root{--mat:#17604a;--deep:#0c3a2c;--ink:#0b2219;--mint:#a9dcc6;--paper:#fff;--cut:#ffd21f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--mat);color:var(--paper);font:400 16px/1.5 Geologica,"Segoe UI",sans-serif;font-variation-settings:"SHRP" 100;overflow:hidden}
+button,textarea,input{font:inherit;font-variation-settings:inherit;color:inherit}
+button{cursor:pointer;border:0;min-height:44px}
+:focus-visible{outline:3px solid var(--cut);outline-offset:3px}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas#c:active{cursor:grabbing}
+
+.page{position:relative;height:100dvh;display:grid;grid-template:auto 1fr/minmax(360px,35%) 1fr;pointer-events:none;padding:0 clamp(16px,3vw,48px)}
+.page>*>*{pointer-events:auto}
+header{grid-column:1/-1;display:flex;align-items:center;gap:clamp(16px,3vw,40px);height:76px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:650;font-size:19px;margin-right:auto;color:inherit;text-decoration:none}
+.logo svg{width:30px;height:30px}
+header a{color:inherit;text-decoration:none;line-height:44px}
+header a:not(.logo):hover{text-decoration:underline;text-underline-offset:6px;text-decoration-color:var(--cut)}
+.login{background:var(--deep);padding:0 20px;border-radius:4px}
+.login:hover{background:var(--ink)}
+
+.say{align-self:center;padding-bottom:5vh}
+h1{margin:0 0 28px;font-weight:650;font-size:clamp(34px,3.75vw,62px);line-height:1.02;letter-spacing:-.035em;text-wrap:balance}
+form{background:var(--paper);color:var(--ink);border-radius:6px;padding:6px}
+textarea{display:block;width:100%;height:104px;border:0;resize:none;background:none;padding:14px 16px;font-size:17px;border-radius:4px}
+textarea::placeholder{color:#4c6a5f;opacity:1}
+.row{display:flex;gap:6px}
+.go{flex:1;background:var(--cut);color:var(--ink);font-weight:650;font-size:17px;border-radius:4px;min-height:54px;padding:0 16px}
+.go:hover{background:#ffdf59}
+.quiet{background:#e4f1eb;border-radius:4px;padding:0 18px;min-height:54px}
+.quiet:hover{background:#d0e7dc}
+.note{margin:14px 2px 0;font-size:14px;color:#d5eee3;max-width:46ch}
+
+.stage{position:relative;pointer-events:none!important}
+.ruler{position:absolute;right:0;top:50%;translate:0 -54%;width:92px;height:min(420px,58vh);background:var(--cut);color:var(--ink);border-radius:3px;pointer-events:auto;box-shadow:0 14px 24px -10px #06231a99}
+.ruler::before{content:"";position:absolute;inset:18px auto 18px 0;width:26px;
+ background:linear-gradient(var(--ink) 0 0) 0 0/0 0,repeating-linear-gradient(to top,var(--ink) 0 1.5px,transparent 1.5px calc(100%/28)) 0 0/14px 100% no-repeat,repeating-linear-gradient(to top,var(--ink) 0 1.5px,transparent 1.5px calc(100%/5.6)) 0 0/24px 100% no-repeat}
+.ruler span{position:absolute;left:32px;font-size:14px;font-weight:500;translate:0 50%}
+.ruler input{position:absolute;inset:4px 0;width:100%;height:calc(100% - 8px);margin:0;appearance:none;background:none;writing-mode:vertical-lr;direction:rtl;cursor:ns-resize;touch-action:none}
+.ruler input::-webkit-slider-thumb{appearance:none;width:28px;height:104px;border:0;border-radius:3px;background:linear-gradient(var(--cut),var(--cut)) 50% 50%/48px 2px no-repeat,var(--ink);margin-left:-6px}
+.ruler input::-moz-range-thumb{width:28px;height:104px;border:0;border-radius:3px;background:var(--ink)}
+.ruler output{position:absolute;color:#fff;right:0;bottom:calc(100% + 12px);white-space:nowrap;font-weight:650;font-size:17px;pointer-events:none;text-align:right}
+.ruler output small{display:block;font-weight:400;font-size:14px;color:#d5eee3}
+.enter{position:absolute;left:calc(50% - 70px);translate:-50% 0;bottom:34px;background:var(--paper);color:var(--ink);font-weight:650;border-radius:4px;padding:0 22px;min-height:54px;pointer-events:auto}
+.enter:hover{background:#e4f1eb}
+
+#tags{position:fixed;inset:0;pointer-events:none;transition:opacity .25s}
+#tags button{position:absolute;left:0;top:0;min-height:0;background:var(--paper);color:var(--ink);border-radius:2px;padding:5px 9px;font-size:14px;line-height:1.25;white-space:nowrap;pointer-events:auto;box-shadow:0 3px 8px #0b221955}
+#tags button::after{content:"";position:absolute;inset:-9px 0}
+#tags button:hover{background:var(--cut)}
+#tags b{font-weight:650}
+
+.walk{position:fixed;inset:0;pointer-events:none;padding:20px clamp(16px,3vw,48px);display:flex;flex-direction:column;justify-content:space-between}
+.walk>div{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.walk>div:last-child{align-items:flex-end}
+.walk button{pointer-events:auto;background:var(--paper);color:var(--ink);border-radius:4px;padding:0 18px;font-weight:500;min-height:48px}
+.walk button:hover{background:#e4f1eb}
+.walk button[aria-pressed=true]{background:var(--cut)}
+.where{font-weight:650;font-size:clamp(26px,3vw,42px);line-height:1.05;letter-spacing:-.03em;text-shadow:0 1px 14px #0b2219aa}
+.where small{display:block;font-weight:400;font-size:16px;letter-spacing:0;margin-top:6px}
+.map{width:clamp(150px,19vw,250px);background:var(--mat);border-radius:4px;pointer-events:auto;display:block}
+.map rect.r{fill:#ffffff14;cursor:pointer}.map rect.r:hover,.map rect.on{fill:#ffd21f55}
+.hint{font-size:15px;max-width:34ch;text-align:right;text-shadow:0 1px 8px #0b2219}
+[hidden]{display:none!important}
+body.in .page,body.in #tags{opacity:0;pointer-events:none;visibility:hidden}
+.page{transition:opacity .3s}
+#fail{position:fixed;left:50%;top:50%;translate:-50% -50%;background:var(--paper);color:var(--ink);padding:18px 22px;border-radius:4px;max-width:40ch}
+
+@media(max-width:860px){
+ .page{grid-template:auto auto 1fr auto/1fr;padding:0 16px}
+ header{height:60px;gap:14px}header a:not(.logo){display:none}
+ .say{display:contents}
+ h1{grid-row:2;font-size:clamp(31px,9vw,46px);margin:6px 0 0}
+ .stage{grid-row:3}
+ .say>div{grid-row:4;padding-bottom:14px}
+ textarea{height:62px;overflow:hidden;padding:10px 12px;font-size:16px}
+ .note{margin-top:8px;font-size:13px}
+ .ruler{width:56px;height:min(250px,82%);top:50%;translate:0 -50%}
+ .ruler span{left:20px;font-size:13px}.ruler::before{scale:.62 1;transform-origin:0 0}
+ .ruler input::-webkit-slider-thumb{height:66px}.ruler output{display:none}
+ .enter{translate:none;left:0;bottom:8px;min-height:46px;padding:0 16px}
+ #tags button{font-size:13px;padding:3px 6px}#tags b{display:none}
+ .walk{padding:14px 16px}.hint{display:none}
+}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="Трёхмерный макет квартиры 65 м². Перетащите, чтобы повернуть."></canvas>
+<div id="tags"></div>
+
+<div class="page">
+  <header>
+    <a class="logo" href="#"><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 27V9l9-6v24M12 16h6M18 27V3l9 6v18"/></svg>HomeVision AI</a>
+    <a href="#">Маркетплейс</a><a href="#">Мои проекты</a>
+    <button class="login">Войти</button>
+  </header>
+  <div class="say">
+    <h1>Опишите квартиру и зайдите внутрь</h1>
+    <div>
+      <form id="ask">
+        <textarea id="brief" aria-label="Описание квартиры или дома" placeholder="65 м², кухня-гостиная с окном на запад, детская и спальня подальше от входа"></textarea>
+        <div class="row"><button class="go">Создать планировку</button><button class="quiet" type="button" id="formBtn">Анкета</button></div>
+      </form>
+      <p class="note" id="note" role="status">На коврике демо-квартира 65 м². Мебель и отделка для примера.</p>
+    </div>
+  </div>
+  <div class="stage" id="stage">
+    <div class="ruler">
+      <span style="bottom:18px">0</span><span style="bottom:calc(18px + (100% - 36px)*.357)">1</span><span style="bottom:calc(18px + (100% - 36px)*.714)">2 м</span>
+      <input id="h" type="range" min="0" max="2800" step="10" value="0" aria-label="Высота стен, мм">
+      <output id="hOut" for="h"></output>
+    </div>
+    <button class="enter" id="enter">Зайти внутрь</button>
+  </div>
+</div>
+
+<div class="walk" id="walk" hidden>
+  <div><button id="back">К макету</button><svg class="map" id="map" role="group" aria-label="План квартиры"></svg></div>
+  <div><div><div class="where" id="where"></div><p style="margin:14px 0 0"><button id="man" aria-pressed="false">С персонажем</button></p></div>
+  <div class="hint" id="hint"></div></div>
+</div>
+<div id="fail" hidden></div>
+
+<script type="module">
+import * as T from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
+
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lerp = T.MathUtils.lerp, clamp = T.MathUtils.clamp;
+let seed = 7; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+/* ---------- План: тот же формат, что отдаёт GET /api/v1/demo/apartment. Длины в мм ---------- */
+const N = {N1:[-150,-150],N2:[4075,-150],N3:[6475,-150],N4:[10150,-150],N5:[4075,4425],N6:[6475,4425],N7:[7625,4425],N8:[10150,4425],N9:[-150,6650],N10:[4075,6650],N11:[7625,6650],N12:[10150,6650]};
+const walls = [['W1','N1','N2',300],['W2','N2','N3',300],['W3','N3','N4',300],['W4','N9','N10',300],['W5','N10','N11',300],['W6','N11','N12',300],['W7','N5','N6',150],['W8','N6','N7',150],['W9','N7','N8',150],['W10','N4','N8',300],['W11','N8','N12',300],['W12','N1','N9',300],['W13','N2','N5',150],['W14','N5','N10',150],['W15','N3','N6',150],['W16','N7','N11',150]];
+const openings = [['D1','W5','door',1275,1000,2100,0],['D2','W14','door',675,900,2100,0],['D3','W7','door',825,800,2100,0],['D4','W8','door',175,800,2100,0],['D5','W16','door',775,800,2100,0],['O1','W12','window',2400,2000,1500,900],['O2','W2','window',425,1550,1500,900],['O3','W3','window',875,1800,1500,900]];
+const rooms = [ // контур помещения и точка, где человек появляется: x, y, поворот
+  {n:'Кухня-гостиная', c:[0,0,4000,6500], at:[2.72,4.72,.6], wood:1},
+  {n:'Детская', c:[4150,0,6400,4350], at:[5.45,3.75,.12], wood:1},
+  {n:'Спальня родителей', c:[6550,0,10000,4350], at:[7.2,3.7,-.4], wood:1},
+  {n:'Прихожая', c:[4150,4500,7550,6500], at:[6.1,5.75,1.25], wood:1},
+  {n:'Санузел', c:[7700,4500,10000,6500], at:[7.98,6.15,-.72]}];
+for (const r of rooms) r.area = ((r.c[2]-r.c[0])*(r.c[3]-r.c[1])/1e6).toFixed(1).replace('.',',') + ' м²';
+const FULL = 2.8;
+
+/* ---------- Рендер ---------- */
+const canvas = $('c');
+let R;
+try { R = new T.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'}); }
+catch { $('fail').hidden = false; $('fail').textContent = 'Браузер не смог включить 3D. Включите аппаратное ускорение в его настройках и обновите страницу.'; throw new Error('no webgl'); }
+R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
+R.toneMapping = T.NeutralToneMapping;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, .05, 200);
+{ const p = new T.PMREMGenerator(R); scene.environment = p.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .22; p.dispose(); }
+
+/* ---------- Текстуры рисуются кодом, размер указан в метрах ---------- */
+function tex(px, metres, draw, color = true) {
+  const c = document.createElement('canvas'); c.width = c.height = px; draw(c.getContext('2d'), px);
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1/metres, 1/metres); t.anisotropy = 8;
+  if (color) t.colorSpace = T.SRGBColorSpace; return t;
+}
+const grain = (g, x, y, w, h, n, dark, along) => { for (let i = 0; i < n; i++) { g.strokeStyle = `rgba(${rnd() < .75 ? dark : '255,235,205'},${.03 + rnd()*.11})`; g.lineWidth = .5 + rnd()*1.6; const a = rnd(), b = (rnd()-.5)*.05; g.beginPath(); if (along) { g.moveTo(x+a*w, y); g.bezierCurveTo(x+(a+b)*w, y+h*.3, x+(a-b)*w, y+h*.7, x+a*w, y+h); } else { g.moveTo(x, y+a*h); g.bezierCurveTo(x+w*.3, y+(a+b)*h, x+w*.7, y+(a-b)*h, x+w, y+a*h); } g.stroke(); } };
+const planks = bump => (g, S) => {
+  const cols = 12, w = S/cols; seed = 11;
+  for (let i = 0; i < cols; i++) { const off = rnd()*S; for (let k = -2; k < 2; k++) { const y = off + k*S*.5, h = S*.5, l = 60 + rnd()*5;
+    g.save(); g.beginPath(); g.rect(i*w, y, w, h); g.clip(); g.fillStyle = bump ? '#bbb' : `hsl(${29+rnd()*4} ${38+rnd()*8}% ${l}%)`; g.fillRect(i*w, y, w, h);
+    grain(g, i*w, y, w, h, 46, bump ? '40,40,40' : '95,52,20', true); g.restore();
+    g.fillStyle = bump ? '#222' : 'rgba(60,32,12,.55)'; g.fillRect(i*w, y, w, 2); g.fillRect(i*w, y, 1.6, h); } } };
+const M = (o) => new T.MeshStandardMaterial({roughness:.8, ...o});
+const oakT = tex(512, .9, (g,S) => { seed = 3; g.fillStyle = '#b98a5c'; g.fillRect(0,0,S,S); grain(g,0,0,S,S,170,'84,46,18',true); });
+const walnutT = tex(512, .9, (g,S) => { seed = 5; g.fillStyle = '#6e4630'; g.fillRect(0,0,S,S); grain(g,0,0,S,S,190,'30,14,6',true); });
+const weave = tex(256, .12, (g,S) => { seed = 9; g.fillStyle = '#808080'; g.fillRect(0,0,S,S); for (let y = 0; y < S; y += 8) for (let x = 0; x < S; x += 8) { const v = 90 + rnd()*120|0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + (y/8%2)*4, y, 6, 6); } }, false);
+const loop = tex(256, .3, (g,S) => { seed = 13; g.fillStyle = '#666'; g.fillRect(0,0,S,S); for (let i = 0; i < 2600; i++) { const v = 70 + rnd()*170|0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(rnd()*S, rnd()*S, 2 + rnd()*3, 0, 7); g.fill(); } }, false);
+const mats = {
+  wall: M({color:'#f3f1ea', roughness:.95}), cut: M({color:'#0b2219', roughness:1}), ceil: M({color:'#f7f5ef', roughness:1, emissive:'#fffaf2', emissiveIntensity:.42}),
+  floor: M({map:tex(1024, 2.2, planks(false)), bumpMap:tex(1024, 2.2, planks(true), false), bumpScale:.6, roughness:.48}),
+  tile: M({map:tex(512, 1.2, (g,S) => { seed = 21; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = 214 + rnd()*14|0; g.fillStyle = `rgb(${v-8},${v},${v-5})`; g.fillRect(i*S/4, j*S/4, S/4, S/4); } g.strokeStyle = '#93a89f'; g.lineWidth = 3; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i*S/4,0); g.lineTo(i*S/4,S); g.moveTo(0,i*S/4); g.lineTo(S,i*S/4); g.stroke(); } }), roughness:.28}),
+  oak: M({map:oakT, roughness:.6}), walnut: M({map:walnutT, roughness:.5}),
+  stone: M({map:tex(512, 1.6, (g,S) => { seed = 31; g.fillStyle = '#e9e6df'; g.fillRect(0,0,S,S); g.filter = 'blur(2px)'; for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(110,105,96,${.1+rnd()*.25})`; g.lineWidth = 1 + rnd()*3; let x = rnd()*S, y = -10; g.beginPath(); g.moveTo(x,y); while (y < S) { x += (rnd()-.35)*60; y += rnd()*50; g.lineTo(x,y); } g.stroke(); } }), roughness:.22}),
+  sofa: M({color:'#d9d2c3', bumpMap:loop, bumpScale:2.2, roughness:1}), green: M({color:'#2f6b50', bumpMap:weave, bumpScale:1, roughness:1}),
+  linen: M({color:'#f1ede4', bumpMap:weave, bumpScale:.8, roughness:1, side:T.DoubleSide}), blue: M({color:'#7fa3b8', bumpMap:weave, bumpScale:1, roughness:1}), mustard: M({color:'#e0ad2e', bumpMap:weave, bumpScale:1, roughness:1}),
+  rug: M({color:'#e6dfd0', bumpMap:loop, bumpScale:3, roughness:1}), rug2: M({color:'#c9705a', bumpMap:loop, bumpScale:3, roughness:1}),
+  white: M({color:'#f6f6f2', roughness:.35}), black: M({color:'#1c1f1e', roughness:.4}), steel: M({color:'#c9cdcc', roughness:.25, metalness:.9}), brass: M({color:'#c9a25a', roughness:.3, metalness:.9}),
+  clay: M({color:'#b9826a', roughness:.9}), leaf: M({color:'#5f9550', roughness:.65, side:T.DoubleSide}), leaf2: M({color:'#86a985', roughness:.75, side:T.DoubleSide}),
+  screen: M({color:'#0d1211', roughness:.12}), mirror: M({color:'#dfe8e6', roughness:.06, metalness:1}), glow: M({color:'#fff4dc', emissive:'#ffe2ab', emissiveIntensity:.9}),
+  glass: new T.MeshPhysicalMaterial({color:'#dff3ec', transparent:true, opacity:.16, roughness:.05, side:T.DoubleSide, depthWrite:false})};
+
+for (const k of ['mirror','steel','brass']) { mats[k].envMap = scene.environment; mats[k].envMapIntensity = k === 'mirror' ? 1 : .8; }
+for (const k in mats) mats[k].shadowSide = T.DoubleSide; // иначе свет просачивается под стенами
+
+/* ---------- Сборка: детали одного материала сливаются в одну геометрию ---------- */
+const parts = {}, solids = [];
+function put(mat, g, x = 0, y = 0, z = 0, ry = 0) {
+  g = g.index ? g.toNonIndexed() : g; for (const k in g.attributes) if (!['position','normal'].includes(k)) g.deleteAttribute(k);
+  if (ry) g.rotateY(ry); g.translate(x, y, z); g.computeBoundingBox();
+  const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count*2), lo = new Float32Array(p.count).fill(g.boundingBox.min.y);
+  for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); // развёртка в метрах по главной оси
+    const [u,v] = ay >= ax && ay >= az ? [p.getX(i),p.getZ(i)] : ax > az ? [p.getZ(i),p.getY(i)] : [p.getX(i),p.getY(i)]; uv[i*2] = u; uv[i*2+1] = v; }
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setAttribute('lo', new T.BufferAttribute(lo, 1)); (parts[mat] ??= []).push(g);
+}
+// x, z — центр, y — низ
+const box = (m, w, h, d, x, y, z, r = .015, ry = 0) => put(m, new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w/2.01, h/2.01, d/2.01)), x, y + h/2, z, ry);
+const cyl = (m, r1, r2, h, x, y, z, s = 28) => put(m, new T.CylinderGeometry(r1, r2, h, s), x, y + h/2, z);
+const ball = (m, r, x, y, z, sy = 1) => put(m, new T.SphereGeometry(r, 24, 16).scale(1, sy, 1), x, y, z);
+const solid = (x0, z0, x1, z1) => solids.push([x0, z0, x1, z1]);
+
+for (const [id, a, b, t] of walls) {
+  const [ax, ay] = N[a], [bx, by] = N[b], hor = ay === by, len = Math.abs(bx-ax) + Math.abs(by-ay), half = t/2;
+  const piece = (s, e, y0, y1) => { if (e <= s || y1 <= y0) return;
+    const w = (e-s)/1000, h = (y1-y0)/1000, d = t/1000, m = (s+e)/2, x = (hor ? ax+m : ax)/1000, z = (hor ? ay : ay+m)/1000;
+    const g = new T.BoxGeometry(hor ? w : d, h, hor ? d : w).toNonIndexed(), top = new T.BufferGeometry(), rest = new T.BufferGeometry();
+    for (const k of ['position','normal']) { const v = [...g.attributes[k].array], c = v.splice(36, 18); top.setAttribute(k, new T.Float32BufferAttribute(c, 3)); rest.setAttribute(k, new T.Float32BufferAttribute(v, 3)); }
+    const cy = (y0+y1)/2000; put('wall', rest, x, cy, z); put(y1 === 2800 ? 'cut' : 'wall', top, x, cy, z);
+    (parts[y1 === 2800 ? 'cut' : 'wall'].at(-1)).attributes.lo.array.fill(y0/1000);
+    if (y0 < 1000) solid(x-(hor?w:d)/2, z-(hor?d:w)/2, x+(hor?w:d)/2, z+(hor?d:w)/2); };
+  let pos = -half;
+  for (const [, , kind, off, w, h, sill] of openings.filter(o => o[1] === id).sort((p, q) => p[3]-q[3])) {
+    piece(pos, off, 0, 2800); piece(off, off+w, 0, sill); piece(off, off+w, sill+h, 2800); pos = off + w;
+    const cx = (hor ? ax+off+w/2 : ax)/1000, cz = (hor ? ay : ay+off+w/2)/1000, W = w/1000, H = h/1000, S = sill/1000;
+    const bar = (m, along, hh, thick, da, y) => box(m, hor ? along : thick, hh, hor ? thick : along, cx + (hor ? da : 0), y, cz + (hor ? 0 : da), .006);
+    if (kind === 'window') {
+      const f = .055; bar('white', W, f, .09, 0, S); bar('white', W, f, .09, 0, S+H-f); for (const k of [-1,0,1]) bar('white', f, H, .09, k*(W/2-f/2), S);
+      put('glass', new T.PlaneGeometry(W, H).rotateY(hor ? 0 : Math.PI/2), cx, S+H/2, cz);
+      const inn = .3, sx = hor ? 0 : inn, sz = hor ? inn : 0; // подоконник, карниз и шторы внутри комнаты
+      box('white', hor ? W+.1 : .22, .035, hor ? .22 : W+.1, cx+sx*.62, S-.02, cz+sz*.62, .01);
+      for (const k of [-1,1]) { const g = new T.PlaneGeometry(.42, 2.55, 48, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i)*62)*.032); g.computeVertexNormals();
+        put('linen', g.rotateY(hor ? 0 : Math.PI/2), cx+sx+(hor ? k*(W/2+.16) : 0), 1.32, cz+sz+(hor ? 0 : k*(W/2+.16))); }
+    } else for (const k of [-1,1]) { bar('white', .05, H, t/1000+.03, k*(W/2-.025), 0); if (k > 0) bar('white', W, .05, t/1000+.03, 0, H-.05); }
+  }
+  piece(pos, len+half, 0, 2800);
+}
+for (const [x,z,w,d] of [[.15,3.25,.025,2.7],[5.275,.15,2.15,.025],[8.25,.15,2.5,.025]]) box('brass', w, .025, d, x, 2.6, z, .01);
+for (const r of rooms) { const [a,b,c,d] = r.c.map(v => v/1000); put(r.wood ? 'floor' : 'tile', new T.PlaneGeometry(c-a, d-b).rotateX(-Math.PI/2), (a+c)/2, .012, (b+d)/2);
+  put('ceil', new T.PlaneGeometry(c-a+.3, d-b+.3).rotateX(Math.PI/2), (a+c)/2, FULL-.002, (b+d)/2); }
+for (const [,w,kind,off,wd] of openings) if (kind === 'door') { const [,a,b,t] = walls.find(q => q[0] === w), hor = N[a][1] === N[b][1]; // пол в проёме
+  put('floor', new T.PlaneGeometry(hor ? wd/1000 : t/1000, hor ? t/1000 : wd/1000).rotateX(-Math.PI/2), (hor ? N[a][0]+off+wd/2 : N[a][0])/1000, .011, (hor ? N[a][1] : N[a][1]+off+wd/2)/1000); }
+
+/* ---------- Двери и мебель: пример, в плане с сервера их нет ---------- */
+const leafDoor = (x, z, w, d, hx, hz) => { box('oak', w, 2.03, d, x, .015, z, .008); solid(x-w/2, z-d/2, x+w/2, z+d/2); ball('brass', .028, hx-.045, 1, hz-.045); ball('brass', .028, hx+.045, 1, hz+.045); };
+leafDoor(4.93, 3.95, .04, .76, 4.93, 3.65); leafDoor(6.68, 3.95, .04, .76, 6.68, 3.65); leafDoor(3.56, 5.97, .84, .04, 3.24, 5.97); leafDoor(7.14, 5.23, .76, .04, 6.84, 5.23);
+const blockers = [...solids, [3.28,0,4,.68], [5.88,2.38,6.4,3.72], [8.2,3.8,10,4.35], [4.15,6.04,5.25,6.5]]; // за ними не видно персонажа, камера их обходит
+box('walnut', .94, 2.05, .06, 5.85, .01, 6.6, .01); ball('brass', .03, 6.2, 1, 6.55);
+
+const plant = (x, z, h, m, n, big, pot = 'clay') => { cyl(pot, .17, .13, .32, x, .01, z); cyl('walnut', .012, .018, h*.6, x, .3, z, 8); seed = x*100|0;
+  for (let i = 0; i < n; i++) { const a = i*2.4, k = i/n, y = .38 + k*(h-.45), r = (.1 + rnd()*.16)*(1.2-k*.5)*(big ? 1.5 : 1), L = big ? .3 : .11, g = new T.SphereGeometry(1, 14, 8).scale(L*.42, .006, L); g.rotateX(-.5 - rnd()*.6); put(m, g, x + Math.sin(a)*r, y, z + Math.cos(a)*r, a); } };
+const chair = (x, z, ry, m = 'green') => { const at = (w,h,d,dx,y,dz,mt,r) => { const c = Math.cos(ry), s = Math.sin(ry); box(mt, w, h, d, x + dx*c + dz*s, y, z - dx*s + dz*c, r, ry); };
+  at(.46,.07,.45,0,.43,0,m,.03); at(.44,.3,.05,0,.56,.22,m,.024); for (const i of [-1,1]) for (const j of [-1,1]) at(.03,j>0?.82:.43,.03,i*.2,0,j*.2,'walnut',.01); };
+const vase = (x, y, z) => { put('white', new T.LatheGeometry([[0,0],[.05,0],[.07,.05],[.06,.13],[.03,.18],[.035,.21]].map(p => new T.Vector2(...p)), 24), x, y, z); seed = 77; for (let i = 0; i < 26; i++) { const a = rnd()*6.3, r = rnd()*.16; put('leaf2', new T.SphereGeometry(1,6,4).scale(.012,.005,.035).rotateX(rnd()-.5), x+Math.cos(a)*r, y+.24+rnd()*.28, z+Math.sin(a)*r, a); } };
+
+// кухня вдоль северной стены
+for (let i = 0; i < 5; i++) { box('oak', .634, .76, .57, .02+.32+i*.64, .1, .3, .006); box('brass', .2, .012, .014, .34+i*.64, .78, .595, .005); }
+box('black', 3.2, .1, .5, 1.62, 0, .27, .004); box('stone', 3.24, .04, .63, 1.63, .86, .32, .008); box('stone', 3.24, .56, .02, 1.63, .9, .015, .004);
+for (let i = 0; i < 5; i++) box('white', .634, .72, .34, .34+i*.64, 1.5, .19, .006); box('glow', 3.1, .012, .02, 1.62, 1.486, .3, .004);
+box('steel', .5, .012, .38, .98, .9, .32, .005); box('black', .42, .01, .3, .98, .904, .32, .02); cyl('steel', .012, .012, .3, .98, .9, .1, 12); box('steel', .02, .02, .2, .98, 1.19, .19, .008);
+box('black', .58, .012, .5, 2.28, .9, .32, .004); box('black', .58, .5, .02, 2.28, .22, .59, .006); box('white', .7, 2.05, .66, 3.63, .01, .34, .012); box('steel', .016, .7, .03, 3.32, .9, .69, .006);
+solid(0,0,4,.68); vase(1.6,.9,.3); cyl('clay',.05,.045,.12,2.85,.9,.25); box('walnut',.26,.02,.36,2.95,.9,.36,.01);
+// стол
+box('walnut', 1.7, .045, .88, 1.95, .72, 2.2, .02); for (const i of [-1,1]) box('walnut', .06, .72, .6, 1.95+i*.62, 0, 2.2, .02);
+chair(1.5,1.62,Math.PI); chair(2.4,1.62,Math.PI); chair(1.5,2.8,0); chair(2.4,2.8,0); solid(1.1,1.75,2.8,2.65); vase(1.95,.765,2.2);
+cyl('black',.004,.004,.9,1.95,1.9,2.2,6); put('glow', new T.SphereGeometry(.3,40,20).scale(1,.55,1), 1.95, 1.78, 2.2);
+// диван углом, столик, ТВ
+box('rug', 2.7, .018, 2.05, 1.95, .012, 4.85, .008);
+box('sofa', 2.6, .26, .95, 1.4, .1, 5.98, .06); box('sofa', .95, .26, 1.1, .575, .1, 5.02, .06); box('sofa', 2.6, .5, .22, 1.4, .3, 6.36, .09); box('sofa', .2, .5, 1.9, .16, .3, 5.45, .09); box('sofa', .2, .32, .9, 2.62, .3, 5.98, .08);
+for (const x of [.68,1.48,2.14]) box('sofa', x < 1 ? .84 : .7, .17, .74, x, .34, 5.86, .07); box('sofa', .84, .17, .98, .7, .34, 5, .07);
+box('green', .46, .42, .15, .62, .5, 6.14, .07, .25); box('mustard', .4, .36, .14, 1.05, .5, 6.12, .065, -.2); box('green', .44, .4, .15, 2.28, .5, 6.12, .07, -.3);
+solid(.04,4.48,1.05,6.5); solid(.04,5.5,2.72,6.5);
+cyl('stone',.42,.42,.05,2.05,.33,4.75,48); cyl('stone',.2,.26,.33,2.05,.01,4.75,40); solid(1.72,4.42,2.38,5.08); box('blue',.26,.03,.2,1.95,.38,4.68,.006,.3); box('linen',.22,.025,.17,1.95,.41,4.68,.006,.1); cyl('clay',.05,.04,.07,2.25,.38,4.85);
+box('walnut', .38, .38, 1.7, 3.8, .14, 4, .01); box('black', .3, .14, 1.5, 3.8, 0, 4, .01); box('screen', .035, .72, 1.28, 3.97, .85, 4, .008); solid(3.6,3.15,4,4.85); plant(3.72,2.85,1.5,'leaf',26,true); solid(3.58,2.7,3.9,3);
+plant(.42,4.18-2.35,1.25,'leaf2',90,false,'white'); solid(.25,1.65,.6,2);
+box('walnut', .03, .72, .95, .02, 1.45, 5.4, .006); box('mustard', .035, .62, .85, .024, 1.5, 5.4, .004); box('green', .04, .3, .5, .026, 1.5, 5.5, .004);
+// детская
+box('oak', .96, .26, 2.04, 4.68, .06, 2.25, .02); box('oak', .96, .8, .05, 4.68, .06, 3.28, .02); box('white', .9, .18, 1.96, 4.68, .3, 2.24, .07); box('blue', .94, .1, 1.35, 4.68, .42, 1.96, .045); box('linen', .6, .13, .38, 4.68, .47, 3, .06); box('mustard', .3, .28, .11, 4.6, .56, 2.82, .05, .2); solid(4.15,1.2,5.18,3.32);
+box('oak', 1.66, .035, .56, 5.3, .72, .5, .01); for (const x of [4.52,6.08]) box('oak', .035, .72, .5, x, 0, .5, .008); chair(5.35, .95, 0, 'mustard'); solid(4.46,.2,6.15,.8);
+box('glow', .1, .13, .1, 5.95, .86, .45, .03); cyl('brass',.05,.06,.1,5.95,.755,.45); for (const [i,m] of ['rug2','blue','mustard','green'].entries()) box(m, .04, .2+.02*(i%3), .15, 4.7+i*.045, .755, .42, .004);
+put('rug2', new T.CylinderGeometry(.62,.62,.018,56), 5.78, .02, 1.75);
+box('white', .48, 2.2, 1.3, 6.15, .02, 3.05, .008); for (const z of [2.74,3.05,3.36]) box('oak', .012, .3, .02, 5.9, 1, z, .005); solid(5.88,2.38,6.4,3.72); ball('rug2', .13, 5.95, .15, 1.55); ball('linen', .09, 5.95, .34, 1.55);
+// спальня
+box('rug', 2.3, .018, 2.6, 8.15, .012, 2.2, .008); box('walnut', 2.1, .24, 1.86, 8.92, .08, 2.2, .02); box('sofa', .13, 1.05, 2, 9.92, .06, 2.2, .05); box('white', 1.98, .22, 1.76, 8.9, .3, 2.2, .08);
+box('linen', 1.32, .11, 1.86, 8.6, .45, 2.2, .05); box('green', .62, .035, 1.9, 8.2, .545, 2.2, .016); for (const z of [1.78,2.62]) { box('linen', .4, .17, .68, 9.55, .5, z, .075); box('sofa', .16, .38, .5, 9.32, .52, z, .07); } solid(7.86,1.24,10,3.16);
+for (const z of [.98,3.42]) { box('walnut', .42, .42, .42, 9.76, .06, z, .015); cyl('brass',.05,.07,.02,9.78,.48,z); cyl('brass',.008,.008,.2,9.78,.5,z,8); put('glow', new T.CylinderGeometry(.09,.14,.18,32), 9.78, .78, z); } solid(9.54,.76,10,1.2); solid(9.54,3.2,10,3.64);
+box('oak', 1.75, 2.3, .52, 9.1, .02, 4.07, .008); for (const x of [8.52,9.1,9.68]) box('brass', .014, .5, .016, x, .95, 3.8, .005); solid(8.2,3.8,10,4.35);
+box('walnut', .42, .6, 1.4, 6.78, .16, 1.9, .015); for (let i = 0; i < 3; i++) box('brass', .014, .014, .3, 7, .3+i*.16, 1.9, .005); for (const z of [1.3,2.5]) box('black', .36, .16, .03, 6.78, 0, z, .008); solid(6.55,1.18,7.02,2.62); put('mirror', new T.CylinderGeometry(.36,.36,.015,56).rotateZ(Math.PI/2), 6.565, 1.5, 1.9); vase(6.75,.76,1.6); plant(6.95,.5,1.5,'leaf',26,true,'white'); solid(6.78,.33,7.12,.67);
+// прихожая
+box('oak', .85, .04, .3, 6.18, .78, 4.67, .01); for (const x of [5.8,6.56]) box('oak', .035, .78, .26, x, 0, 4.67, .008); solid(5.74,4.5,6.62,4.83); box('mirror', .6, .9, .015, 6.18, 1.08, 4.512, .005); cyl('clay',.07,.05,.12,6.4,.82,4.66);
+box('white', 1.04, 2.2, .42, 4.71, .02, 6.27, .008); for (const x of [4.45,4.97]) box('oak', .02, .4, .012, x, .9, 6.05, .005); solid(4.15,6.04,5.25,6.5);
+box('oak', .95, .05, .36, 7.02, .4, 6.3, .012); box('green', .9, .06, .34, 7.02, .45, 6.3, .028); for (const x of [6.6,7.44]) box('oak', .04, .4, .32, x, 0, 6.3, .008); solid(6.52,6.1,7.55,6.5); box('rug2', 1.9, .016, .75, 5.95, .012, 5.55, .008);
+// санузел
+const tub = (() => { const s = new T.Shape(), rr = (p,x,y,w,h,r) => { p.moveTo(x+r,y); p.lineTo(x+w-r,y); p.quadraticCurveTo(x+w,y,x+w,y+r); p.lineTo(x+w,y+h-r); p.quadraticCurveTo(x+w,y+h,x+w-r,y+h); p.lineTo(x+r,y+h); p.quadraticCurveTo(x,y+h,x,y+h-r); p.lineTo(x,y+r); p.quadraticCurveTo(x,y,x+r,y); }; rr(s,0,0,.78,1.94,.06); const o = new T.Path(); rr(o,.07,.09,.64,1.76,.2); s.holes.push(o); return new T.ExtrudeGeometry(s, {depth:.56, bevelEnabled:false, curveSegments:10}).rotateX(Math.PI/2); })();
+put('white', tub, 9.2, .57, 4.53); box('white', .7, .1, 1.86, 9.59, .02, 5.5, .02); solid(9.18,4.5,10,6.5); cyl('steel',.012,.012,.9,9.95,1.1,4.62,10); cyl('steel',.1,.1,.015,9.75,1.98,4.72,32); box('steel',.22,.014,.014,9.85,1.99,4.7,.005);
+box('walnut', .95, .42, .46, 8.45, .38, 4.74, .012); box('stone', .98, .04, .48, 8.45, .8, 4.75, .008); put('white', new T.SphereGeometry(.21,36,14,0,7,Math.PI/2,Math.PI/2).scale(1.1,.62,.85), 8.45, .97, 4.76); put('white', new T.TorusGeometry(.2,.018,10,40).rotateX(Math.PI/2).scale(1.13,1,.87), 8.45, .97, 4.76); cyl('steel',.012,.012,.24,8.45,.84,4.56,12); box('steel',.018,.018,.13,8.45,1.07,4.62,.006); box('mirror',.8,.95,.015,8.45,1.12,4.512,.005); solid(7.95,4.5,8.95,5);
+box('white', .36, .36, .5, 8.65, .06, 6.2, .1); box('white', .37, .04, .47, 8.65, .42, 6.17, .018); box('white', .4, 1.1, .12, 8.65, .01, 6.44, .01); box('steel', .2, .12, .008, 8.65, .9, 6.375, .004); solid(8.4,5.9,8.9,6.5); box('green', .8, .02, .5, 8.75, .012, 5.45, .01);
+
+/* ---------- Срез: всё выше линейки сжимается к плоскости среза, как в архитектурном плане ---------- */
+const house = new T.Group(), meshes = []; house.position.y = .01; scene.add(house);
+for (const k in parts) { const g = mergeGeometries(parts[k]); const m = new T.Mesh(g, mats[k]); m.castShadow = !['glass','floor','tile'].includes(k); m.receiveShadow = k !== 'glass'; m.frustumCulled = false; m.name = k; house.add(m); meshes.push([g.attributes.position, g.attributes.position.array.slice(), g.attributes.lo.array, m]); if (k === 'glass') m.renderOrder = 2; }
+const ceil = meshes.find(q => q[3].name === 'ceil')[3];
+function slice(h) { for (const [p, src, lo, m] of meshes) { if (m === ceil) continue; const a = p.array; for (let i = 0; i < lo.length; i++) { const y = src[i*3+1]; a[i*3+1] = lo[i] > Math.max(h, 1) ? -1 : y <= h ? y : h + (y-h)*.004; } p.needsUpdate = true; }
+  const full = clamp((h-2.72)/.08, 0, 1); mats.cut.color.set('#0b2219').lerp(mats.wall.color, full); }
+
+/* ---------- Коврик ---------- */
+const mat = new T.Mesh(new T.PlaneGeometry(160,160).rotateX(-Math.PI/2).translate(5,0,3), M({map:tex(1024, 1, (g,S) => { g.fillStyle = '#135540'; g.fillRect(0,0,S,S); g.strokeStyle = '#4c9c80'; for (let i = 0; i <= 10; i++) { g.lineWidth = i%10 ? 1.6 : 9; g.globalAlpha = i%10 ? .55 : 1; const q = i*S/10; g.beginPath(); g.moveTo(q,0); g.lineTo(q,S); g.moveTo(0,q); g.lineTo(S,q); g.stroke(); } }), roughness:.92}));
+{ const uv = mat.geometry.attributes.uv, p = mat.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i), p.getZ(i)); } mat.receiveShadow = true; scene.add(mat);
+const nums = (() => { const c = document.createElement('canvas'), K = 150; c.width = 14*K; c.height = 11*K; const g = c.getContext('2d'); g.fillStyle = g.strokeStyle = '#d9f5e8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const X = m => (m+2)*K, Z = m => (m+2)*K; g.lineWidth = 5; g.font = `500 ${.3*K}px Geologica, sans-serif`;
+  g.beginPath(); g.moveTo(X(0),Z(7.35)); g.lineTo(X(10),Z(7.35)); g.moveTo(X(-.85),Z(0)); g.lineTo(X(-.85),Z(6.5)); for (let i = 0; i <= 100; i++) { const l = i%10 ? i%5 ? .08 : .13 : .22; g.moveTo(X(i/10),Z(7.35)); g.lineTo(X(i/10),Z(7.35+l)); if (i <= 65) { g.moveTo(X(-.85),Z(i/10)); g.lineTo(X(-.85-l),Z(i/10)); } } g.stroke();
+  for (let i = 0; i <= 10; i++) g.fillText(i, X(i), Z(7.78)); for (let i = 0; i <= 6; i++) g.fillText(i, X(-1.32), Z(i));
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; const m = new T.Mesh(new T.PlaneGeometry(14,11).rotateX(-Math.PI/2).translate(5,.004,3.5), M({map:t, transparent:true, roughness:1})); m.receiveShadow = true; return m; });
+
+/* ---------- Свет: солнце и шесть источников неба. Пока камера стоит, кадры со сдвинутым светом усредняются ---------- */
+const mid = new T.Vector3(5, .6, 3.2);
+function light(color, I, size, soft) { const l = new T.DirectionalLight(color, I); l.castShadow = true; l.shadow.mapSize.set(size, size); const c = l.shadow.camera; c.left = c.bottom = -7.4; c.right = c.top = 7.4; c.near = 1; c.far = 34; l.shadow.normalBias = .025; l.shadow.bias = -.0004; l.shadow.radius = soft; l.target.position.copy(mid); scene.add(l, l.target); return l; }
+const sun = light('#ffe0b0', 3.7, 2048, 2), sunDir = new T.Vector3(-.78, .72, .3).normalize(), lowSun = new T.Vector3(-.8, .7, -.16).normalize();
+const sky = Array.from({length:6}, () => light('#eef4ff', .5, 1024, 5));
+const hemi = new T.HemisphereLight('#f4f8ff', '#ead9c2', .5); scene.add(hemi);
+const aim = (l, d) => l.position.copy(mid).addScaledVector(d, 16), dir = new T.Vector3();
+const hemiDir = i => { const u = (i*.6180339887) % 1, v = (i*.7548776662 + .5) % 1, y = .2 + .8*u, r = Math.sqrt(1-y*y), a = v*Math.PI*2; return dir.set(Math.cos(a)*r, y, Math.sin(a)*r); };
+function lights(n) { dir.copy(S.walk > .9 ? lowSun : sunDir); if (n) { const a = n*2.39996, r = .02*Math.sqrt((n*.618) % 1); dir.x += Math.cos(a)*r; dir.z += Math.sin(a)*r; } aim(sun, dir.normalize());
+  sun.intensity = inside ? 7 : 3.7; hemi.intensity = inside ? 1.15 : .5;
+  sky.forEach((l, k) => { const w = inside && k > 2; l.intensity = inside ? w ? 2.3 : .34 : .5; l.color.set(w ? '#fff3e2' : '#eef4ff'); // внутри три источника светят через окна
+    if (w) { const u = n ? (n*.618+k*.37)%1 : .5, v = n ? (n*.7549+k*.21)%1 : .4, a = (u-.5)*2.1 + (k === 3 ? Math.PI : -Math.PI/2); aim(l, dir.set(Math.cos(a), .06+v*.62, Math.sin(a)).normalize()); }
+    else aim(l, n ? hemiDir(n*6+k) : dir.set(Math.cos(k*1.047+.4), k%2 ? 1.5 : .8, Math.sin(k*1.047+.4)).normalize()); }); R.shadowMap.needsUpdate = true; }
+ceil.onBeforeShadow = (r, o, c, sc, g) => g.setDrawRange(0, sky.slice(0,3).some(l => l.shadow.camera === sc) ? 0 : Infinity); // три источника неба проходят сквозь потолок: они заменяют отражённый свет
+ceil.onAfterShadow = (r, o, c, sc, g) => g.setDrawRange(0, Infinity);
+
+const skyTex = (() => { const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const g = c.getContext('2d'), s = g.createLinearGradient(0,0,0,560); s.addColorStop(0,'#7fb4e0'); s.addColorStop(1,'#f3efe2'); g.fillStyle = s; g.fillRect(0,0,2048,1024); seed = 41; g.filter = 'blur(5px)';
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 150; i++) { g.fillStyle = `hsl(${105+rnd()*35} ${14+row*5}% ${70-row*11+rnd()*6}%)`; const x = rnd()*2048, r = 14+rnd()*26; for (const q of [-2048,0,2048]) { g.beginPath(); g.ellipse(x+q, 512+row*9, r*1.3, r, 0, 0, 7); g.fill(); } } g.filter = 'none'; { const q = g.createLinearGradient(0,455,0,520); q.addColorStop(0,'#cfddd000'); q.addColorStop(1,'#cfddd0'); g.fillStyle = q; g.fillRect(0,455,2048,600); }
+  const t = new T.CanvasTexture(c); t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; return t; })();
+
+/* ---------- Деревянный манекен ---------- */
+const man = new T.Group(), J = {}; { const w = M({map:oakT, color:'#ffe9cf', roughness:.5}), part = (g, y, sx=1, sz=1, x=0, z=0, to=man) => { const m = new T.Mesh(g, w); m.position.set(x,y,z); m.scale.set(sx,1,sz); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+  const cap = (r,l) => new T.CapsuleGeometry(r,l,8,20), sph = r => new T.SphereGeometry(r,24,18); part(cap(.115,.05),.94,1.25,.9); part(sph(.1),1.07,1.1,.85); part(cap(.135,.16),1.27,1.25,.82); part(sph(.05),1.46); part(sph(.105),1.62,.86,1).scale.y = 1.25;
+  const limb = (x,y,r,l1,l2,n,foot) => { const a = new T.Group(); a.position.set(x,y,0); man.add(a); part(sph(r*1.05),0,1,1,0,0,a); part(cap(r*.88,l1-r*2.2),-l1/2,1,1,0,0,a); const b = new T.Group(); b.position.y = -l1; a.add(b); part(sph(r*.92),0,1,1,0,0,b); part(cap(r*.72,l2-r*2),-l2/2,1,1,0,0,b); if (foot) { const f = part(new RoundedBoxGeometry(.085,.07,.24,3,.03),-l2+.005,1,1,0,.05,b); f.castShadow = true; } else part(sph(.045),-l2-.01,.7,1,0,0,b); J[n] = [a,b]; };
+  limb(-.225,1.38,.052,.29,.26,'aL'); limb(.225,1.38,.052,.29,.26,'aR'); limb(-.095,.88,.075,.42,.42,'lL',1); limb(.095,.88,.075,.42,.42,'lR',1); man.visible = false; scene.add(man); }
+function pose(ph, k) { const s = Math.sin(ph)*k, c = Math.cos(ph)*k; J.lL[0].rotation.x = -s*.55; J.lR[0].rotation.x = s*.55; J.lL[1].rotation.x = Math.max(0,c)*.8; J.lR[1].rotation.x = Math.max(0,-c)*.8; J.aL[0].rotation.set(s*.45,0,-.09); J.aR[0].rotation.set(-s*.45,0,.09); J.aL[1].rotation.x = J.aR[1].rotation.x = -.18-.3*k; man.position.y = .012 + Math.abs(c)*.025*k; }
+const ring = new T.Mesh(new T.RingGeometry(.13,.17,48).rotateX(-Math.PI/2), new T.MeshBasicMaterial({color:'#ffd21f'})); ring.visible = false; scene.add(ring);
+
+/* ---------- Кадр: сцена → накопление → экран ---------- */
+const rt = new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType, samples:4}); let acc = [0,1].map(() => new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType, depthBuffer:false}));
+const vs = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const mixQ = new FullScreenQuad(new T.ShaderMaterial({uniforms:{a:{value:null},b:{value:null},k:{value:1}}, vertexShader:vs, fragmentShader:'uniform sampler2D a,b;uniform float k;varying vec2 v;void main(){gl_FragColor=k>=1.?texture2D(b,v):mix(texture2D(a,v),texture2D(b,v),k);}', depthTest:false, depthWrite:false}));
+const outQ = new FullScreenQuad(new T.ShaderMaterial({uniforms:{t:{value:null},e:{value:1},q:{value:0}}, vertexShader:vs, fragmentShader:'uniform sampler2D t;uniform float e,q;varying vec2 v;void main(){vec3 c=texture2D(t,v).rgb*e;vec2 d=v-.5;c*=1.-dot(d,d)*q;gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', depthTest:false, depthWrite:false}));
+let W = 1, H = 1, ratio = Math.min(devicePixelRatio, 2), n = 0, jittered = true;
+const LIMIT = 72;
+
+/* ---------- Состояние ---------- */
+const S = {h:0, az:0, el:0, zoom:1, walk:0, x:0, z:0, yaw:0, pitch:0, body:0, third:false, ph:0, gait:0, room:-1};
+let mode = 'model', tween = null, target = null, dirty = true, geo = true; const keys = new Set();
+const ease = t => t < .5 ? 4*t*t*t : 1 - (-2*t+2)**3/2;
+function go(props, ms, done) { const from = {}; for (const k in props) from[k] = S[k]; if (calm) ms = 1; tween = {t:0, ms, from, to:props, done}; }
+function resize() { W = innerWidth; H = innerHeight; R.setPixelRatio(ratio); R.setSize(W, H, false); const w = Math.round(W*ratio), h = Math.round(H*ratio); rt.setSize(w,h); acc.forEach(a => a.setSize(w,h)); dirty = true; }
+addEventListener('resize', resize);
+
+const eye = new T.Vector3(), look = new T.Vector3(), e2 = new T.Vector3(), l2 = new T.Vector3(), off = [0,0];
+function camera(jx = 0, jy = 0) {
+  const s = $('stage').getBoundingClientRect(), up = clamp(S.h/1.5, 0, 1), sw = Math.max(s.width - (W > 860 ? 116 : 66), 120), sh = Math.max(s.height, 160);
+  const el = clamp(lerp(1.5, .86, ease(up)) + S.el, .45, 1.53), az = lerp(0, -.42, ease(up)) + S.az, fov = 26, tan = Math.tan(fov*Math.PI/360);
+  const wide = W > 860 ? 12.9 : 11.3, tall = W > 860 ? 10.4 : 9.6, dist = Math.max(wide*H/sw, tall*H/sh)/(2*tan)*S.zoom;
+  look.set(5, .3, 3.5); eye.set(look.x + Math.sin(az)*Math.cos(el)*dist, look.y + Math.sin(el)*dist, look.z + Math.cos(az)*Math.cos(el)*dist);
+  let ox = -(s.left + sw/2 - W/2), oy = -(s.top + sh/2 - H/2), f = fov; const k = S.walk;
+  if (k > 0) { const cp = Math.cos(S.pitch), dx = -Math.sin(S.yaw)*cp, dy = Math.sin(S.pitch), dz = -Math.cos(S.yaw)*cp; e2.set(S.x, 1.62, S.z);
+    if (S.third) { let d = 2.3; const bx = -dx/cp*Math.cos(S.pitch), bz = -dz/cp*Math.cos(S.pitch); for (let t = .3; t <= 2.3; t += .05) { const px = S.x+bx*t, pz = S.z+bz*t; if (blockers.some(q => px > q[0]-.12 && px < q[2]+.12 && pz > q[1]-.12 && pz < q[3]+.12)) { d = t-.08; break; } } d = Math.max(d,.35); e2.set(S.x - dx*d, clamp(1.72 - dy*d, .3, 2.6), S.z - dz*d); man.traverse(o => { if (o.isMesh) o.visible = d > .6; }); }
+    l2.set(e2.x+dx*4, e2.y+dy*4, e2.z+dz*4); eye.lerp(e2, k); look.lerp(l2, k); ox *= 1-k; oy *= 1-k; f = lerp(fov, W > H ? 62 : 74, k); }
+  cam.fov = f; cam.near = lerp(3, .05, k); cam.aspect = W/H; cam.position.copy(eye); cam.up.set(0,1,0); cam.lookAt(look); cam.setViewOffset(W, H, ox+jx, oy+jy, W, H);
+  ceil.visible = k > .9; scene.background = k > .5 ? skyTex : null; scene.fog = k > .5 ? hazy : null; outQ.material.uniforms.e.value = lerp(.85, 1.22, k); outQ.material.uniforms.q.value = lerp(.35, .5, k);
+}
+const hazy = new T.Fog('#cfddd0', 4, 30);
+
+/* ---------- Подписи, линейка, план ---------- */
+const tags = rooms.map((r, i) => { const b = document.createElement('button'); b.innerHTML = '<b></b> <span></span>'; b.firstChild.textContent = r.n; b.lastChild.textContent = r.area; b.setAttribute('aria-label', `Зайти: ${r.n}, ${r.area}`); b.onclick = () => enter(i); $('tags').append(b); return b; });
+const v3 = new T.Vector3();
+function placeTags() { cam.updateMatrixWorld(); rooms.forEach((r, i) => { v3.set((r.c[0]+r.c[2])/2000, Math.min(S.h, .75), (r.c[1]+r.c[3])/2000).project(cam); tags[i].style.transform = `translate(${(v3.x+1)/2*W}px,${(1-v3.y)/2*H}px) translate(-50%,-50%)`; }); }
+function ruler() { $('h').value = S.h*1000; const mm = Math.round(S.h*100)*10; $('hOut').innerHTML = `${mm.toLocaleString('ru')} мм<small>${mm < 60 ? 'план' : mm < 2790 ? 'срез стен' : 'полная высота'}</small>`; }
+$('h').oninput = e => { tween = null; S.h = e.target.value/1000; geo = dirty = true; };
+
+const NSVG = 'http://www.w3.org/2000/svg', el = (t, a, p = $('map')) => { const q = document.createElementNS(NSVG, t); for (const k in a) q.setAttribute(k, a[k]); p.append(q); return q; };
+$('map').setAttribute('viewBox', '-700 -700 11400 7900');
+const mapRooms = rooms.map((r, i) => { const q = el('rect', {class:'r', x:r.c[0], y:r.c[1], width:r.c[2]-r.c[0], height:r.c[3]-r.c[1], tabindex:0, role:'button', 'aria-label':'Перейти: '+r.n}); q.onclick = () => jump(i); q.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(i); } }; return q; });
+for (const [id,a,b,t] of walls) { el('line', {x1:N[a][0],y1:N[a][1],x2:N[b][0],y2:N[b][1],stroke:'#fff','stroke-width':t,'stroke-linecap':'square'}); }
+for (const [,w,k,o,l] of openings) { const [,a,b,t] = walls.find(q => q[0] === w), h = N[a][1] === N[b][1]; el('line', {x1:N[a][0]+(h?o:0),y1:N[a][1]+(h?0:o),x2:N[a][0]+(h?o+l:0),y2:N[a][1]+(h?0:o+l),stroke:k === 'door' ? '#17604a' : '#7fc3a8','stroke-width':t+10}); }
+const me = el('path', {d:'M0-420 300 300 0 130-300 300Z', fill:'#ffd21f'});
+
+function jump(i) { const a = rooms[i].at; Object.assign(S, {x:a[0], z:a[1], yaw:a[2], body:a[2], pitch:-.08}); target = null; ring.visible = false; geo = dirty = true; }
+function enter(i = 0) { if (mode !== 'model') return; mode = 'moving'; const el0 = document.activeElement; el0?.blur(); jump(i); document.body.classList.add('in'); go({walk:1, h:FULL}, 1700, () => { mode = 'walk'; $('walk').hidden = false; $('back').focus({preventScroll:true}); }); }
+function leave() { if (mode !== 'walk') return; mode = 'moving'; $('walk').hidden = true; man.visible = false; ring.visible = false; target = null; keys.clear(); go({walk:0, h:1.5}, 1500, () => { mode = 'model'; document.body.classList.remove('in'); $('enter').focus({preventScroll:true}); }); }
+function person() { S.third = !S.third; man.visible = S.third; $('man').setAttribute('aria-pressed', S.third); S.body = S.yaw; geo = dirty = true; }
+$('enter').onclick = () => enter(0); $('back').onclick = leave; $('man').onclick = person;
+$('hint').textContent = matchMedia('(pointer:coarse)').matches ? '' : 'WASD или клик по полу, чтобы идти. Потяните мышью, чтобы осмотреться. V включает персонажа.';
+if (W <= 860) $('brief').placeholder = '65 м², две спальни, кухня с окном на запад';
+$('ask').onsubmit = e => { e.preventDefault(); $('note').textContent = 'Это макет: генератор к нему не подключён, поэтому снова поднимается демо-квартира.'; S.h = 0; S.az = S.el = 0; S.zoom = 1; geo = true; go({h:1.5}, 2200); };
+$('formBtn').onclick = () => { $('note').textContent = 'В макете есть только главная страница и прогулка. Анкеты здесь нет.'; };
+
+/* ---------- Управление ---------- */
+let drag = null; const pts = new Map(), ray = new T.Raycaster(), ground = new T.Plane(new T.Vector3(0,1,0), 0);
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); drag = {x:e.clientX, y:e.clientY, moved:0}; };
+canvas.onpointermove = e => { if (!drag || !pts.has(e.pointerId)) return; const dx = e.clientX-drag.x, dy = e.clientY-drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx)+Math.abs(dy); if (pts.size > 1) return;
+  if (mode === 'model') { S.az -= dx*.006; S.el = clamp(S.el + dy*.005, -.42, .67); } else if (mode === 'walk') { S.yaw += dx*.0042; S.pitch = clamp(S.pitch + dy*.0036, -.95, .8); } dirty = true; };
+canvas.onpointerup = canvas.onpointercancel = e => { if (e.type === 'pointerup' && drag && drag.moved < 6 && mode === 'walk') { ray.setFromCamera(new T.Vector2(e.clientX/W*2-1, 1-e.clientY/H*2), cam); if (ray.ray.intersectPlane(ground, v3) && v3.distanceTo(cam.position) < 12) { target = {x:v3.x, z:v3.z, stuck:0}; ring.position.set(v3.x,.035,v3.z); ring.visible = true; } } pts.delete(e.pointerId); if (!pts.size) drag = null; };
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'model') { S.zoom = clamp(S.zoom*(1+e.deltaY*.0008), .5, 1.35); dirty = true; } }, {passive:false});
+addEventListener('keydown', e => { if (mode !== 'walk') return; if (e.code === 'Escape') return leave(); if (e.code === 'KeyV' && !e.repeat) return person(); if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (!e.code.startsWith('Shift')) e.preventDefault(); keys.add(e.code); target = null; ring.visible = false; } });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+
+const RAD = .2;
+function walkStep(dt) {
+  const d = (...k) => k.some(c => keys.has(c)) ? 1 : 0; let f = d('KeyW','ArrowUp') - d('KeyS','ArrowDown'), r = d('KeyD') - d('KeyA'), t = d('ArrowLeft') - d('ArrowRight'), vx = 0, vz = 0;
+  if (t) { S.yaw += t*1.9*dt; dirty = true; }
+  if (f || r) { const s = Math.sin(S.yaw), c = Math.cos(S.yaw), l = Math.hypot(f,r); vx = (-s*f + c*r)/l; vz = (-c*f - s*r)/l; }
+  else if (target) { const dx = target.x-S.x, dz = target.z-S.z, l = Math.hypot(dx,dz); if (l < .08 || target.stuck > .4) { target = null; ring.visible = false; dirty = true; } else { vx = dx/l; vz = dz/l; } }
+  const go = Math.hypot(vx,vz) > 0, ox = S.x, oz = S.z;
+  if (go) { const v = (d('ShiftLeft','ShiftRight') ? 2.9 : 1.55)*dt; S.x += vx*v; S.z += vz*v;
+    for (let k = 0; k < 3; k++) for (const q of solids) { const px = clamp(S.x,q[0],q[2]), pz = clamp(S.z,q[1],q[3]); let ex = S.x-px, ez = S.z-pz, l = Math.hypot(ex,ez); if (l < RAD && l > 1e-6) { S.x = px+ex/l*RAD; S.z = pz+ez/l*RAD; } else if (l <= 1e-6) { S.x = ox; S.z = oz; } }
+    S.x = clamp(S.x, RAD, 10-RAD); S.z = clamp(S.z, RAD, 6.5-RAD); const moved = Math.hypot(S.x-ox, S.z-oz); if (target) target.stuck = moved < v*.35 ? target.stuck+dt : 0; S.ph += moved*4.6; const want = Math.atan2(-vx,-vz); let da = (want-S.body+Math.PI*3) % (Math.PI*2) - Math.PI; S.body += da*Math.min(1,dt*9); dirty = true; }
+  const g = clamp(S.gait + (go ? 1 : -1)*dt*5, 0, 1); if (g !== S.gait) { S.gait = g; dirty = true; } if (S.third && dirty) { man.position.set(S.x,0,S.z); man.rotation.y = S.body + Math.PI; pose(S.ph, S.gait); geoMan = true; }
+  const i = rooms.findIndex(q => S.x*1000 >= q.c[0]-75 && S.x*1000 <= q.c[2]+75 && S.z*1000 >= q.c[1]-75 && S.z*1000 <= q.c[3]+75);
+  if (i >= 0 && i !== S.room) { S.room = i; $('where').textContent = rooms[i].n; const s = document.createElement('small'); s.textContent = rooms[i].area; $('where').append(s); mapRooms.forEach((q,k) => q.classList.toggle('on', k === i)); }
+  me.setAttribute('transform', `translate(${S.x*1000} ${S.z*1000}) rotate(${-S.yaw*180/Math.PI})`);
+}
+
+/* ---------- Цикл ---------- */
+let last = performance.now(), geoMan = false, inside = false, slow = 0;
+function frame(now) {
+  const dt = Math.min((now-last)/1000, .05), real = now-last; last = now;
+  if (tween) { tween.t += Math.min(real, 60); const k = ease(clamp(tween.t/tween.ms,0,1)); for (const p in tween.to) S[p] = lerp(tween.from[p], tween.to[p], k); geo = geo || 'h' in tween.to; dirty = true; if (tween.t >= tween.ms) { const f = tween.done; tween = null; f?.(); } }
+  if (mode === 'walk') walkStep(dt);
+  if (dirty || geo) {
+    if (n <= 1 && !geo && real > 40 && real < 250) { if (++slow > 20 && ratio > .8) { ratio *= .8; slow = 0; resize(); } } else slow = Math.max(0, slow-1); // слабая видеокарта: меньше пикселей
+    n = 0; if (geo) { slice(S.h); ruler(); } for (const l of sky.slice(3)) l.shadow.autoUpdate = geo || jittered || inside !== S.walk > .9; // пока идёт персонаж, его тень дают солнце и три источника
+    if (geo || jittered || geoMan || inside !== S.walk > .9) { inside = S.walk > .9; lights(0); jittered = false; } geo = geoMan = dirty = false;
+  } else if (n >= LIMIT) return requestAnimationFrame(frame); else { for (const l of sky) l.shadow.autoUpdate = true; lights(n); jittered = true; }
+  camera(n ? (n*.7548) % 1 - .5 : 0, n ? (n*.5698) % 1 - .5 : 0); if (n === 0) placeTags();
+  R.setRenderTarget(rt); R.clear(); R.render(scene, cam);
+  const u = mixQ.material.uniforms; u.a.value = acc[0].texture; u.b.value = rt.texture; u.k.value = 1/(n+1); R.setRenderTarget(acc[1]); mixQ.render(R); acc.reverse();
+  R.setRenderTarget(null); outQ.material.uniforms.t.value = acc[0].texture; outQ.render(R); n++;
+  requestAnimationFrame(frame);
+}
+resize(); document.fonts.load('500 40px Geologica').finally(() => { scene.add(nums()); geo = true; });
+requestAnimationFrame(t => { last = t; frame(t); }); setTimeout(() => { if (!tween && mode === 'model') go({h:1.5}, 2600); }, 500);
+</script>
+</body>
+</html>
