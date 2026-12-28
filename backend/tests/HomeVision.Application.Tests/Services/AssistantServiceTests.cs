@@ -30,7 +30,7 @@ public class AssistantServiceTests
 
         // Assert
         Assert.Equal(200, response.Code);
-        Assert.Same(brief, response.Data!.Brief);
+        Assert.Equal(brief, response.Data!.Brief);
         Assert.Equal("Какой у вас участок?", response.Data.Question);
         Assert.Contains("площадь участка", Assert.Single(response.Data.Problems));
     }
@@ -47,6 +47,79 @@ public class AssistantServiceTests
         // Assert
         Assert.Equal(200, response.Code);
         Assert.Empty(response.Data!.Problems);
+    }
+
+    // Модель иногда пишет и площадь, и стороны, а анкета принимает что-то одно
+    [Theory]
+    [InlineData(null, null, null, null, 20_000, 30_000)]       // названы стороны, площадь модель посчитала сама
+    [InlineData(600, null, null, null, 20_000, 30_000)]        // стороны новые, площадь осталась от прежней анкеты
+    [InlineData(null, 20_000, 30_000, 600, null, null)]        // площадь новая, стороны остались прежними
+    public async Task Send_AreaAndSidesTogether_KeepsWhatPersonChanged(
+        int? oldArea, int? oldWidth, int? oldLength, int? area, int? width, int? length)
+    {
+        // Arrange
+        var previous = new BriefDto
+        {
+            Mode = PlanMode.House,
+            Site = new SiteDto { AreaM2 = oldArea, WidthMm = oldWidth, LengthMm = oldLength }
+        };
+        SetReply(new AiReply(new BriefDto
+        {
+            Mode = PlanMode.House,
+            Site = new SiteDto { AreaM2 = 600, WidthMm = 20_000, LengthMm = 30_000 }
+        }, "Что ещё важно?"));
+
+        // Act
+        var response = await SendAsync(previous);
+
+        // Assert
+        var site = response.Data!.Brief!.Site!;
+        Assert.Equal((area, width, length), ((int?)site.AreaM2, site.WidthMm, site.LengthMm));
+        Assert.Empty(response.Data.Problems);
+    }
+
+    // «Добавь гараж»: модель вернула только его, остальная анкета не должна пропасть
+    [Fact]
+    public async Task Send_ModelSkipsFields_KeepsPreviousValues()
+    {
+        // Arrange
+        var previous = new BriefDto
+        {
+            Mode = PlanMode.House,
+            Site = new SiteDto { WidthMm = 20_000, LengthMm = 30_000 },
+            House = new HouseDto { Floors = 2, TotalAreaM2 = 200 },
+            Residents = 4,
+            Rooms = [new RoomRequestDto { Type = "bedroom", Count = 3 }]
+        };
+        var outdoor = new OutdoorDto { GarageSpaces = new SpacesDto { Value = 1 } };
+        SetReply(new AiReply(new BriefDto { Mode = PlanMode.House, Outdoor = outdoor, Rooms = [] }, "Что ещё важно?"));
+
+        // Act
+        var response = await SendAsync(previous);
+
+        // Assert
+        Assert.Equal(previous with { Outdoor = outdoor }, response.Data!.Brief);
+    }
+
+    [Fact]
+    public async Task Send_ApartmentAndHouseHaveBothSizes_KeepsSides()
+    {
+        // Arrange
+        SetReply(new AiReply(new BriefDto
+        {
+            Mode = PlanMode.Apartment,
+            Apartment = new ApartmentDto { TotalAreaM2 = 65, WidthMm = 9_000, LengthMm = 7_000 },
+            House = new HouseDto { TotalAreaM2 = 200, WidthMm = 10_000, LengthMm = 10_000 }
+        }, "Что ещё важно?"));
+
+        // Act
+        var response = await SendAsync(new BriefDto { Mode = PlanMode.Apartment, Apartment = new ApartmentDto { TotalAreaM2 = 65 } });
+
+        // Assert
+        var brief = response.Data!.Brief!;
+        Assert.Equal((null, 9_000, 7_000), (brief.Apartment!.TotalAreaM2, brief.Apartment.WidthMm, brief.Apartment.LengthMm));
+        Assert.Equal((null, 10_000, 10_000), (brief.House!.TotalAreaM2, brief.House.WidthMm, brief.House.LengthMm));
+        Assert.Empty(response.Data.Problems);
     }
 
     [Fact]
@@ -115,7 +188,7 @@ public class AssistantServiceTests
                 It.IsAny<string>(), It.IsAny<BriefDto?>(), It.IsAny<IReadOnlyList<RoomType>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(reply);
 
-    private Task<Responses.GenericResponse<AssistantReplyDto>> SendAsync() =>
+    private Task<Responses.GenericResponse<AssistantReplyDto>> SendAsync(BriefDto? brief = null) =>
         new AssistantService(_ai.Object, _roomTypes.Object, new GenerationSettings(), NullLogger<AssistantService>.Instance)
-            .SendAsync(new AssistantMessageDto { Message = "Текст", Consent = true }, CancellationToken.None);
+            .SendAsync(new AssistantMessageDto { Message = "Текст", Brief = brief, Consent = true }, CancellationToken.None);
 }

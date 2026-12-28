@@ -4,7 +4,7 @@ using HomeVision.Domain.Planning;
 namespace HomeVision.Application.DTOs;
 
 /// <summary>Участок: либо площадь, либо обе стороны. Ширина идёт с запада на восток, длина — с севера на юг.</summary>
-public class SiteDto
+public record SiteDto
 {
     [Range(1, 200_000, ErrorMessage = "Поле site.widthMm: от 1 до 200000.")]
     public int? WidthMm { get; init; }
@@ -19,7 +19,7 @@ public class SiteDto
 }
 
 /// <summary>Дом по наружным граням стен: общая площадь всех этажей либо обе стороны. Можно не указывать ничего.</summary>
-public class HouseDto
+public record HouseDto
 {
     [Range(1, 2, ErrorMessage = "Поле house.floors: 1 или 2.")]
     public int Floors { get; init; } = 1;

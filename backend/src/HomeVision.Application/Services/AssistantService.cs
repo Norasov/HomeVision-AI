@@ -26,12 +26,52 @@ public class AssistantService(
             return Unavailable();
         }
 
+        var brief = reply.Brief is null ? null : KeepOneSize(KeepSkipped(reply.Brief, dto.Brief), dto.Brief);
         return GenericResponse<AssistantReplyDto>.Ok(new AssistantReplyDto
         {
-            Brief = reply.Brief,
+            Brief = brief,
             Question = reply.Question ?? "",
-            Problems = reply.Brief is null ? [] : FindProblems(reply.Brief, types)
+            Problems = brief is null ? [] : FindProblems(brief, types)
         });
+    }
+
+    /// <summary>Модель иногда пропускает то, о чём в сообщении не было речи. Такие поля берутся из прежней анкеты.</summary>
+    private static BriefDto KeepSkipped(BriefDto brief, BriefDto? previous) => brief with
+    {
+        Apartment = brief.Apartment ?? previous?.Apartment,
+        Site = brief.Site ?? previous?.Site,
+        House = brief.House ?? previous?.House,
+        Residents = brief.Residents ?? previous?.Residents,
+        Outdoor = brief.Outdoor ?? previous?.Outdoor,
+        Rooms = brief.Rooms is { Count: > 0 } ? brief.Rooms : previous?.Rooms
+    };
+
+    /// <summary>
+    /// Размер — либо площадь, либо обе стороны, а модель иногда пишет и то и другое. Остаётся то, что изменил человек.
+    /// </summary>
+    private static BriefDto KeepOneSize(BriefDto brief, BriefDto? previous)
+    {
+        var (apartment, site, house) = (brief.Apartment, brief.Site, brief.House);
+        if (apartment is { TotalAreaM2: not null, WidthMm: not null, LengthMm: not null })
+            apartment = IsAreaNew(apartment.TotalAreaM2, previous?.Apartment?.TotalAreaM2,
+                (apartment.WidthMm, apartment.LengthMm), (previous?.Apartment?.WidthMm, previous?.Apartment?.LengthMm))
+                ? apartment with { WidthMm = null, LengthMm = null }
+                : apartment with { TotalAreaM2 = null };
+        if (site is { AreaM2: not null, WidthMm: not null, LengthMm: not null })
+            site = IsAreaNew(site.AreaM2, previous?.Site?.AreaM2,
+                (site.WidthMm, site.LengthMm), (previous?.Site?.WidthMm, previous?.Site?.LengthMm))
+                ? site with { WidthMm = null, LengthMm = null }
+                : site with { AreaM2 = null };
+        if (house is { TotalAreaM2: not null, WidthMm: not null, LengthMm: not null })
+            house = IsAreaNew(house.TotalAreaM2, previous?.House?.TotalAreaM2,
+                (house.WidthMm, house.LengthMm), (previous?.House?.WidthMm, previous?.House?.LengthMm))
+                ? house with { WidthMm = null, LengthMm = null }
+                : house with { TotalAreaM2 = null };
+        return brief with { Apartment = apartment, Site = site, House = house };
+
+        // Если новое и то и другое, стороны точнее площади
+        static bool IsAreaNew(decimal? area, decimal? oldArea, (int?, int?) sides, (int?, int?) oldSides) =>
+            area != oldArea && sides == oldSides;
     }
 
     /// <summary>Незаполненные поля в разговоре — обычное дело. Их список помогает понять, можно ли уже запускать генератор.</summary>
