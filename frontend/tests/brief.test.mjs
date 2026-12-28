@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changeCount, roomsProblem, usualFloor } from "../src/brief.ts";
+import { changeCount, mergeBrief, oneSize, roomsProblem, usualFloor } from "../src/brief.ts";
 const room = (type, floor, count = 1) => ({ type, floor, count });
 test("Incomplete room lists are explained before the request", () => {
   assert.equal(roomsProblem([], true, 2), "");
@@ -70,4 +70,34 @@ test("Rooms are counted by type and floor without repeated rows", () => {
   assert.equal(list.length, 2);
   for (let i = 0; i < 3; i++) list = changeCount(list, "bedroom", -1);
   assert.deepEqual(list, []);
+});
+test("The assistant's sizes never leave the form unusable", () => {
+  const form = { site: { widthMm: 20000, lengthMm: 30000 }, residents: 3 };
+  // Размер участка не назван — остаётся тот, что виден в форме.
+  assert.deepEqual(mergeBrief(form, { site: { entranceSide: "north" } }).site, {
+    entranceSide: "north",
+    widthMm: 20000,
+    lengthMm: 30000,
+  });
+  assert.equal("site" in mergeBrief(form, { site: null }), false);
+  assert.deepEqual(mergeBrief(form, { site: { areaM2: 800 } }).site, {
+    areaM2: 800,
+  });
+  // Форма показывает площадь, значит отправляется только она.
+  assert.deepEqual(oneSize({ areaM2: 600, widthMm: 20000, lengthMm: 30000 }), {
+    areaM2: 600,
+    widthMm: null,
+    lengthMm: null,
+  });
+  assert.deepEqual(oneSize(form.site), form.site);
+});
+test("An apartment from the assistant always gets a hallway", () => {
+  const rooms = [room("kitchenLiving")],
+    types = (brief) => mergeBrief({}, brief).rooms.map((r) => r.type);
+  assert.deepEqual(types({ mode: "apartment", rooms }), [
+    "kitchenLiving",
+    "hallway",
+  ]);
+  assert.deepEqual(types({ mode: "house", rooms }), ["kitchenLiving"]);
+  assert.deepEqual(types({ mode: "apartment" }), []);
 });

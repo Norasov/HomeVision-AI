@@ -18,7 +18,13 @@ import { MapView, SiteView } from "./PlanDrawing";
 import { Tabs, Viewer } from "./Viewer";
 import { Facts, plural } from "./Cards";
 import type { Plan } from "./geometry";
-import { changeCount, roomsProblem, usualFloor } from "./brief";
+import {
+  changeCount,
+  mergeBrief,
+  oneSize,
+  roomsProblem,
+  usualFloor,
+} from "./brief";
 const sides = { north: "Север", east: "Восток", south: "Юг", west: "Запад" };
 const types: Record<string, string> = {
   living: "Гостиная",
@@ -164,8 +170,12 @@ export function Create({ project }: { project?: string }) {
   const body = {
     mode: field,
     ...(house
-      ? { site: form.site, house: space, outdoor: form.outdoor }
-      : { apartment: space }),
+      ? {
+          site: oneSize(form.site),
+          house: oneSize(space),
+          outdoor: form.outdoor,
+        }
+      : { apartment: oneSize(space) }),
     residents: form.residents,
     rooms: rooms.length ? rooms : undefined,
     seed: form.seed || undefined,
@@ -211,9 +221,8 @@ export function Create({ project }: { project?: string }) {
     if (a.brief) {
       const v = a.brief;
       patch({
-        ...Object.fromEntries(Object.entries(v).filter(([, x]) => x != null)),
+        ...mergeBrief(form, v),
         mode: v.mode?.toLowerCase() || field,
-        rooms: v.rooms || [],
         seed: v.seed || "",
       });
       next(0);
@@ -600,7 +609,8 @@ export function Create({ project }: { project?: string }) {
                       ] as const
                     ).map(([k, t, Icon]) => {
                       const cars = k.endsWith("Spaces"),
-                        value = form.outdoor[k];
+                        wish = form.outdoor[k],
+                        value = wish?.value === 0 ? null : wish;
                       return (
                         <div className="tile" key={k}>
                           <label className="check">

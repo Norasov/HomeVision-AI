@@ -83,6 +83,8 @@ public class GeminiServiceTests
         var schema = JsonNode.Parse(handler.Body!)!["response_format"]!["schema"]!;
         var brief = schema["properties"]!["brief"]!;
         AssertMatches(brief, typeof(BriefDto));
+        // Необязательный участок модель пропускала, даже когда человек называл его размеры
+        Assert.Contains("site", brief["required"]!.AsArray().Select(r => r!.GetValue<string>()));
         Assert.Equal(["bedroom", "living"],
             brief["properties"]!["rooms"]!["items"]!["properties"]!["type"]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
 
@@ -93,12 +95,15 @@ public class GeminiServiceTests
                 var property = type.GetProperties().SingleOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                 Assert.True(property is not null, $"{type.Name}.{name}");
                 var (child, childType) = (value!, property.PropertyType);
-                if (child["type"]!.GetValue<string>() == "array")
+                if (TypeOf(child) == "array")
                     (child, childType) = (child["items"]!, childType.GetGenericArguments()[0]);
-                if (child["type"]!.GetValue<string>() == "object")
+                if (TypeOf(child) == "object")
                     AssertMatches(child, childType);
             }
         }
+
+        // Тип, допускающий null, записан списком: ["object", "null"]
+        static string TypeOf(JsonNode node) => (node["type"] is JsonArray types ? types[0] : node["type"])!.GetValue<string>();
     }
 
     // ИИ-08

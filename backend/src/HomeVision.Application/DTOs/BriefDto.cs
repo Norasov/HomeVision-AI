@@ -4,7 +4,7 @@ using HomeVision.Domain.Planning;
 namespace HomeVision.Application.DTOs;
 
 /// <summary>Анкета.</summary>
-public class BriefDto
+public record BriefDto
 {
     // Nullable, чтобы отличить пропущенное поле от первого значения перечисления
     [Required(ErrorMessage = "Поле mode обязательно: apartment или house.")]
@@ -31,7 +31,7 @@ public class BriefDto
 }
 
 /// <summary>Размеры квартиры внутри наружных стен: либо площадь, либо обе стороны.</summary>
-public class ApartmentDto
+public record ApartmentDto
 {
     public decimal? TotalAreaM2 { get; init; }
 
