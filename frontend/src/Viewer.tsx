@@ -104,6 +104,7 @@ export type Options = {
   quality: number;
   /** Камера прилетает сверху: перед этим был открыт 2D-план. */
   fly?: boolean;
+  cameraReset?: number;
   spawn?: Point;
 };
 export function Viewer({
@@ -206,6 +207,12 @@ export function Viewer({
             onClick={() => update({ roof: !o.roof })}
           >
             {o.roof ? "В разрезе" : plan.site ? "Весь дом" : "Крыша"}
+          </button>
+        )}
+        {o.view === 1 && (
+          <button aria-label="Вернуть ракурс" title="Вернуть ракурс"
+            onClick={() => update({cameraReset:(o.cameraReset ?? 0)+1, fly:false})}>
+            <RotateCcw/>
           </button>
         )}
         {o.view > 0 && (

@@ -305,9 +305,9 @@ function World({
           (garage.y + garage.lengthMm / 2 - door.y) * door.dx
         : -1;
     const span = Math.hypot(b.w, b.h) / 1000;
-    const turn = full ? side - Math.sign(across) * 0.62 : 0.42,
-      tilt = full ? 0.17 : phone ? 1.05 : 0.86,
-      radius = full && site ? span * (garage ? 1 : 0.8) * (phone ? 1.15 : 1) : span * (phone ? 0.46 : 0.49);
+    const turn = full ? side - Math.sign(across) * 0.62 : 0.58,
+      tilt = full ? 0.17 : 0.78,
+      radius = full && site ? span * (garage ? 1 : 0.8) * (phone ? 1.15 : 1) : span * (phone ? 0.59 : 0.51);
     // С гаражом кадр сдвигается к нему, чтобы машина тоже была видна.
     const shift = full && garage ? 0.36 : 0;
     const target = new T.Vector3(
@@ -471,7 +471,7 @@ function World({
     heading.current = look.current.yaw + Math.PI;
     move({ ...p.current });
     depart();
-  }, [f, walk, o.spawn, pose]);
+  }, [f, walk, o.spawn, pose, o.cameraReset]);
 
   useEffect(() => {
     let dragging = false;
@@ -743,7 +743,7 @@ function World({
     }
     const trip = flight.current;
     if (trip) {
-      trip.t = Math.min(1, trip.t + dt / 1.7);
+      trip.t = Math.min(1, trip.t + dt / (walk ? 1.4 : 0.9));
       const k = ease(trip.t);
       camera.position.lerpVectors(trip.from, target, k);
       camera.quaternion.slerpQuaternions(trip.turn, turn, k);
@@ -843,7 +843,7 @@ function World({
       <Reflections kits={kits} baked={baked} doors={closed} />
       {!walk && (
         <OrbitControls
-          key={full ? "full" : "cut"}
+          key={`${full}-${o.cameraReset}`}
           enabled={!flying}
           target={pose.target}
           maxPolarAngle={site ? 1.5 : 1.42}
@@ -1037,28 +1037,27 @@ function ProjectTags({
 }) {
   const v = useMemo(() => new T.Vector3(), []);
   useFrame(({ camera, size }) => {
-    const drawn: { x: number; y: number; w: number }[] = [];
+    const drawn: { x: number; y: number; w: number; h: number }[] = [];
     f.rooms.forEach((r, i) => {
       const el = refs.current[i];
       if (!el) return;
       v.set(r.anchor.x / 1000, 1.3, r.anchor.y / 1000).project(camera);
-      const x = ((v.x + 1) * size.width) / 2,
-        y = ((1 - v.y) * size.height) / 2,
-        w = el.offsetWidth;
-      const hide =
-        v.z > 1 ||
-        v.z < 0 ||
-        y < 83 ||
-        y > size.height - 110 ||
-        x < w * 0.5 ||
-        x > size.width - w * 0.5 ||
-        drawn.some(
-          (d) =>
-            Math.abs(x - d.x) < (d.w + w) / 2 + 4 && Math.abs(y - d.y) < 40,
-        );
-      el.style.visibility = hide ? "hidden" : "visible";
-      if (!hide) {
-        drawn.push({ x, y, w });
+      const cx = ((v.x + 1) * size.width) / 2,
+        cy = ((1 - v.y) * size.height) / 2,
+        w = el.offsetWidth,
+        h = el.offsetHeight;
+      // Если рядом тесно, сдвигаем подпись в пределах половины её высоты.
+      const x = Math.max(w / 2 + 4, Math.min(cx, size.width - w / 2 - 4));
+      const y = [cy, cy - h / 2, cy + h / 2].find(
+        (top) => top >= 83 && top <= size.height - 110 &&
+          !drawn.some((d) => Math.abs(x - d.x) < (d.w + w) / 2 + 3 &&
+            Math.abs(top - d.y) < (d.h + h) / 2 + 3),
+      );
+      if (v.z < 0 || v.z > 1 || Math.abs(cx - x) > 16 || y === undefined) {
+        el.style.visibility = "hidden";
+      } else {
+        el.style.visibility = "visible";
+        drawn.push({ x, y, w, h });
         el.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`;
       }
     });
@@ -1150,7 +1149,8 @@ export default function Scene(props: Props) {
               props.update({ view: 2, spawn: { ...r.anchor }, roof: false })
             }
           >
-            <strong>{r.name}</strong> {+(r.areaMm2 / 1e6).toFixed(1)} м²
+            <strong>{r.name}</strong>
+            <span>{+(r.areaMm2 / 1e6).toFixed(1)} м²</span>
           </button>
         ))}
       {!ready && (

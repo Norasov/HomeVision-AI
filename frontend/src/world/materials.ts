@@ -4,7 +4,7 @@ const recipes = {
   plaster: ["concrete/plaster", 2.4, { color: "#f6efe4", roughness: 0.95 }],
   ceiling: ["concrete/plaster", 2.4, { color: "#fbf8f2", roughness: 1 }],
   facade: ["concrete/plaster", 2, { color: "#efe6d8", roughness: 1 }],
-  floor: ["wood/floor", 2.2, { roughness: 0.75, normal: 0.5 }],
+  floor: ["wood/floor", 2.2, { roughness: 0.82, normal: 0.65 }],
   walnut: ["wood/walnut", 1.4, { color: "#b5a697", roughness: 0.62, normal: 0.35 }],
   oak: [
     "wood/walnut",
@@ -16,7 +16,7 @@ const recipes = {
   boucle: ["fabric/boucle", 0.7, { color: "#e9dcc9", roughness: 1 }],
   carpet: ["fabric/carpet", 1.2, { color: "#e9dfce", roughness: 1 }],
   leather: ["fabric/leather", 0.8, { roughness: 0.8 }],
-  stone: ["stone/travertine", 1.8, { roughness: 0.55, normal: 0.5 }],
+  stone: ["stone/travertine", 1.8, { roughness: 0.65, normal: 0.65 }],
   darkStone: ["stone/travertine_dark", 1.8, { roughness: 0.6, normal: 0.5 }],
   tile: ["stone/tile_wall", 1.6, { roughness: 0.6 }],
   tileFloor: ["stone/tile_floor", 1.8, { roughness: 0.7 }],

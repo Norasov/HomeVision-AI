@@ -38,6 +38,10 @@ try {
     const path = r.request().url().split("v1/")[1].split("?")[0];
     const data = {
       "demo/apartment": demo,
+      "assistant/messages": {
+        brief: { mode: "apartment", apartment: { totalAreaM2: 82 } },
+        question: "Сколько человек будет жить в квартире?",
+      },
       runs: {
         id: "sample",
         variants: [
@@ -96,7 +100,20 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await shot("mobile");
   await click("Создать планировку");
+  await click("ИИ-помощник");
   await p.locator(".assistant").waitFor();
+  await p.locator(".assistant textarea").fill("Квартира 82 м²");
+  assert.ok(await p.getByText("Заполнить анкету").isDisabled());
+  await p.locator(".assistant input").check();
+  await click("Заполнить анкету");
+  await click("Проверить анкету");
+  assert.equal(await p.locator(".sketchToggle b").innerText(), "82 м²");
+  await p.locator(".sketchToggle").click();
+  await p.locator(".zone").first().waitFor();
+  assert.equal(await p.locator(".zone").count(), 6);
+  await p.locator(".sketchToggle").click();
+  await p.getByLabel("Общая площадь, м²").fill("65");
+  assert.equal(await p.locator(".zone").count(), 5);
   await shot("brief");
   await click("Продолжить");
   await click("Продолжить");
@@ -110,6 +127,7 @@ try {
   await ready();
   await p.waitForTimeout(2300);
   await shot("model");
+  await p.getByRole("button", { name: "Вернуть ракурс" }).click();
   await p.locator(".tools select").selectOption("1");
   await ready();
   await p.waitForTimeout(1500);
