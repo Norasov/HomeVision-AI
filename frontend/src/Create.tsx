@@ -28,12 +28,17 @@ import {
   asWishes,
   changeCount,
   hasSize,
+  lacksBathroom,
   mergeBrief,
+  needsTwoBathrooms,
   oneSize,
+  onlyFloor,
   roomArea,
   roomSides,
   roomsProblem,
+  sideFromEntrance,
   usualFloor,
+  windowSides,
 } from "./brief";
 const sides = { north: "Север", east: "Восток", south: "Юг", west: "Запад" };
 const types: Record<string, string> = {
@@ -44,9 +49,11 @@ const types: Record<string, string> = {
   bedroom: "Спальня",
   children: "Детская",
   bathroom: "Санузел",
+  toilet: "Туалет",
   hallway: "Прихожая",
   storage: "Кладовая",
   wardrobe: "Гардеробная",
+  boiler: "Котельная",
   corridor: "Коридор",
   hall: "Холл",
 };
@@ -242,7 +249,9 @@ export function Create({ project }: { project?: string }) {
         ],
       ),
     ),
+    form.residents,
   );
+  const area = draft?.area ?? 0;
   function highlight(k: string) {
     return issues.some((e) =>
       e.canChange?.some((s: string) =>
@@ -313,6 +322,11 @@ export function Create({ project }: { project?: string }) {
       next(0);
       return;
     }
+    if (!house && !windowSides(space).length) {
+      report([{ message: "Отметьте хотя бы одну сторону с окнами." }]);
+      next(0);
+      return;
+    }
     const problem = roomsProblem(rooms, house, space.floors || 1);
     if (problem) {
       report([{ message: problem }]);
@@ -349,7 +363,7 @@ export function Create({ project }: { project?: string }) {
                 {
                   message: house
                     ? "Комнаты не поместились. Увеличьте площадь дома или уберите комнату с того этажа, где их больше."
-                    : "Комнаты не поместились. Увеличьте площадь квартиры или уберите одну комнату.",
+                    : "Комнаты не поместились. Увеличьте площадь квартиры, уберите одну комнату или отметьте ещё одну сторону, если окна есть и там.",
                 },
               ],
         );
@@ -638,32 +652,38 @@ export function Create({ project }: { project?: string }) {
                   </label>
                 </div>
                 {!house && (
-                  <details>
-                    <summary>Стороны с окнами</summary>
-                    {Object.entries(sides).map(([v, t]) => {
-                      const arr =
-                        space.windowSides ||
-                        Object.keys(sides).filter(
-                          (k) => k !== space.entranceSide,
-                        );
-                      return (
-                        <label key={v} className="check">
-                          <input
-                            type="checkbox"
-                            checked={arr.includes(v)}
-                            onChange={(e) =>
+                  <fieldset className={"facing " + highlight("windowSides")}>
+                    <legend>Где в квартире окна?</legend>
+                    <div>
+                      {Object.entries(sides).map(([v, t]) => {
+                        const on = windowSides(space);
+                        return (
+                          <button
+                            key={v}
+                            type="button"
+                            aria-pressed={on.includes(v)}
+                            onClick={() =>
                               group(field, {
-                                windowSides: e.target.checked
-                                  ? [...arr, v]
-                                  : arr.filter((a: string) => a !== v),
+                                windowSides: on.includes(v)
+                                  ? on.filter((a) => a !== v)
+                                  : [...on, v],
                               })
                             }
-                          />
-                          {t}
-                        </label>
-                      );
-                    })}
-                  </details>
+                          >
+                            <strong>{t}</strong>
+                            <small>
+                              {sideFromEntrance(v, space.entranceSide)}
+                            </small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <small>
+                      {windowSides(space).length
+                        ? "Оставьте только стороны, где окна есть на самом деле: обычно их одна или две."
+                        : "Отметьте хотя бы одну сторону: комнатам нужны окна."}
+                    </small>
+                  </fieldset>
                 )}
               </>
             )}
@@ -671,7 +691,10 @@ export function Create({ project }: { project?: string }) {
               <div className={highlight("room")}>
                 <p>
                   {!form.rooms.length
-                    ? "Добавьте комнаты кнопкой «+», у каждой можно указать ширину и длину. Если оставить список пустым, комнаты подберутся автоматически."
+                    ? "Добавьте комнаты кнопкой «+», у каждой можно указать ширину и длину. Если оставить список пустым, комнаты подберутся автоматически." +
+                      (!two && needsTwoBathrooms(form.residents, area)
+                        ? ` Для ${form.residents} жильцов добавим и второй санузел, если он поместится.`
+                        : "")
                     : roomsProblem(rooms, house, space.floors || 1) ||
                       "Нажмите «Указать размеры», чтобы задать ширину и длину комнаты." +
                         (two
@@ -688,7 +711,7 @@ export function Create({ project }: { project?: string }) {
                   {Object.keys(names)
                     .sort((x, y) => order(x) - order(y))
                     .filter(
-                      (k) => house || total(k) || !/^(corridor|hall)$/.test(k),
+                      (k) => house || total(k) || !/^(corridor|hall|boiler)$/.test(k),
                     )
                     .map((k) => [
                       <div
@@ -708,10 +731,10 @@ export function Create({ project }: { project?: string }) {
                           <small>{wishes(k)}</small>
                         </button>
                         {(two ? [1, 2] : [undefined]).map((f) =>
-                          // Прихожая бывает только на первом этаже, холл — только на втором.
+                          // Прихожая и котельная бывают только на первом этаже, холл — только на втором.
                           f &&
-                          k.startsWith("hall") &&
-                          f !== usualFloor(k) &&
+                          onlyFloor(k) &&
+                          f !== onlyFloor(k) &&
                           !total(k, f) ? (
                             <span key={f} />
                           ) : (
@@ -719,7 +742,7 @@ export function Create({ project }: { project?: string }) {
                               key={f || 0}
                               name={names[k] + (f ? ", " + f + " этаж" : "")}
                               value={total(k, f)}
-                              max={k.startsWith("hall") ? 1 : 15}
+                              max={onlyFloor(k) ? 1 : 15}
                               change={(d) => count(k, d, f)}
                             />
                           ),
@@ -728,6 +751,24 @@ export function Create({ project }: { project?: string }) {
                       chosen === k && details,
                     ])}
                 </div>
+                {lacksBathroom(list, form.residents, area) && (
+                  <p className="advice">
+                    Для {form.residents} жильцов удобнее два санузла.
+                    <button
+                      type="button"
+                      onClick={() =>
+                        count(
+                          "bathroom",
+                          1,
+                          // В двухэтажном доме — на тот этаж, где санузла ещё нет.
+                          two ? (total("bathroom", 1) ? 2 : 1) : undefined,
+                        )
+                      }
+                    >
+                      <Plus /> Добавить санузел
+                    </button>
+                  </p>
+                )}
                 {form.rooms.length > 0 && (
                   <button
                     type="button"
@@ -983,7 +1024,7 @@ function about(plan: Plan) {
   return [
     (rooms.reduce((s, r) => s + r.areaMm2, 0) / 1e6).toFixed(1) + " м² комнат",
     plural(count(/bedroom|children/i), "спальня", "спальни", "спален"),
-    plural(count(/bath/i), "санузел", "санузла", "санузлов"),
+    plural(count(/bath|toilet/i), "санузел", "санузла", "санузлов"),
   ];
 }
 /** Создаёт проект из варианта запуска и открывает его. Гостю сохраняет ключ черновика. */

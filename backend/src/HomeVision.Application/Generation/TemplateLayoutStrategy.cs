@@ -10,12 +10,18 @@ namespace HomeVision.Application.Generation;
 public sealed class TemplateLayoutStrategy : ILayoutStrategy
 {
     /// <summary>Увеличить при любом изменении шаблонов: версия сохраняется вместе с запуском (ПВ-05).</summary>
-    public const string TemplatesVersion = "1";
+    public const string TemplatesVersion = "2";
 
     private static readonly string[] PrivateTypes = [RoomCodes.Bedroom, RoomCodes.Children];
-    private static readonly string[] ServiceTypes = [RoomCodes.Bathroom, RoomCodes.Storage, RoomCodes.Wardrobe];
+    private static readonly string[] ServiceTypes =
+        [RoomCodes.Bathroom, RoomCodes.Toilet, RoomCodes.Storage, RoomCodes.Wardrobe];
 
     private static readonly Func<RoomGroups, LayoutNode?>[] Templates = [SideKitchen, CentralHall, BottomHall, BedroomRow, Corridor, LongHall];
+
+    // Если окна только на одной или двух сторонах, комнаты нужно ставить вдоль этих сторон
+    private const int FewWindowSides = 2;
+    private static readonly Func<RoomGroups, LayoutNode?>[] FewWindowTemplates =
+        [.. Templates, TightSideKitchen, OppositeWindows, SideWindows, EntranceWindows, WindowsOnBothSides];
 
     public bool CanHandle(Brief brief) =>
         brief.Mode == PlanMode.Apartment
@@ -35,7 +41,8 @@ public sealed class TemplateLayoutStrategy : ILayoutStrategy
             nodes.Where(n => ServiceTypes.Contains(n.Room.Type)).ToList());
         CandidateRooms.Shuffle(groups.Private, random);
 
-        var layout = Templates[random.Next(Templates.Length)](groups)!;
+        var templates = brief.WindowSides.Count <= FewWindowSides ? FewWindowTemplates : Templates;
+        var layout = templates[random.Next(templates.Length)](groups)!;
         return PlanBuilder.Build(layout, brief, isMirrored: random.Next(2) == 1, settings);
     }
 
@@ -74,6 +81,38 @@ public sealed class TemplateLayoutStrategy : ILayoutStrategy
         Rows([.. g.Common, .. g.Service]),
         g.Hallway,
         Rows(g.Private));
+
+    /// <summary>
+    /// То же, что SideKitchen, но почти вся лишняя ширина достаётся последней спальне. Под ней санузел,
+    /// и в тесной квартире иначе не остаётся места для её двери в прихожую.
+    /// </summary>
+    private static LayoutNode? TightSideKitchen(RoomGroups g) => SideKitchen(g with
+    {
+        Private = [.. g.Private.SkipLast(1).Select(TakeNoSpare), .. g.Private.TakeLast(1)],
+        Service = [.. g.Service.Select(TakeNoSpare)]
+    });
+
+    private static RoomNode TakeNoSpare(RoomNode room) => room with { Weight = 1 };
+
+    /// <summary>Окна напротив входа: все комнаты с окнами в ряд, прихожая вдоль них.</summary>
+    private static LayoutNode? OppositeWindows(RoomGroups g) => Rows(
+        Columns([.. g.Common, .. g.Private]),
+        Columns(Rows(g.Service), g.Hallway));
+
+    /// <summary>Окна сбоку от входа: комнаты с окнами друг над другом, прихожая вдоль них. Санузел не растёт, чтобы не закрыть дверь кухни.</summary>
+    private static LayoutNode? SideWindows(RoomGroups g) => Columns(
+        Rows(Columns(g.Service.Select(TakeNoSpare)), g.Hallway),
+        Rows([.. g.Common, .. g.Private]));
+
+    /// <summary>Окна на стороне входа: прихожая стоит между комнатами, санузел в глубине за ней.</summary>
+    private static LayoutNode? EntranceWindows(RoomGroups g) => Columns(
+        [.. g.Private.Skip(1), .. g.Common, Rows(Columns(g.Service), g.Hallway), .. g.Private.Take(1)]);
+
+    /// <summary>Окна слева и справа от входа: прихожая посередине, комнаты по обе стороны.</summary>
+    private static LayoutNode? WindowsOnBothSides(RoomGroups g) => Columns(
+        Rows([.. g.Common, .. g.Private.Take(1)]),
+        Rows(Columns(g.Service), g.Hallway),
+        Rows(g.Private.Skip(1)));
 
     private sealed record RoomGroups(
         List<RoomNode> Common, List<RoomNode> Private, RoomNode Hallway, List<RoomNode> Service);

@@ -32,7 +32,7 @@ public class ApartmentRunTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         // Assert
         var scores = data["variants"]!.AsArray().Select(v => v!["score"]!.AsObject()).ToList();
-        string[] parts = ["doors", "light", "proportions", "pipes", "areas", "corridors"];
+        string[] parts = ["doors", "light", "sun", "proportions", "pipes", "areas", "corridors"];
         Assert.All(scores, s => Assert.Equal(parts.Sum(p => s[p]!.GetValue<int>()), s["total"]!.GetValue<int>()));
         Assert.Equal(scores.Max(s => s["total"]!.GetValue<int>()), scores[0]["total"]!.GetValue<int>());
     }

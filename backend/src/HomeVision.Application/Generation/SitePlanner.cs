@@ -5,7 +5,7 @@ namespace HomeVision.Application.Generation;
 
 /// <summary>
 /// Ставит дом и постройки на участок (шаг 2 раздела 7.3). Гараж и навес стоят рядом у боковой границы, перед ними въезд,
-/// терраса примыкает к кухне, бассейн занимает свободное место, остальное достаётся саду.
+/// терраса примыкает к кухне, бассейн занимает свободное место, остальное достаётся саду. Дом стоит недалеко от улицы, сад — за ним.
 /// Все расчёты идут на повёрнутом участке, где улица снизу.
 /// </summary>
 internal static class SitePlanner
@@ -89,7 +89,9 @@ internal static class SitePlanner
         bool IsFree(Area place, List<Area> taken) =>
             new Area(0, 0, frame.WidthMm, frame.LengthMm).Contains(place) && !taken.Exists(t => t.Overlaps(place));
 
-        // Все сочетания места дома и гаража. Сначала с гаражом и навесом, затем без желательных; порядок мест случайный
+        // Все сочетания места дома и гаража. Сначала с гаражом и навесом, затем без желательных.
+        // Раньше идут места, где двор перед домом ближе к заданному (с точностью до метра), а среди них — где гараж
+        // дальше от окон дома. Порядок равных мест случайный
         IEnumerable<(Area House, List<SiteObject> Parking)> GetPlaces()
         {
             var turned = houseFrame.ToFrame(new Area(0, 0, outer.WidthMm, outer.LengthMm));
@@ -105,10 +107,26 @@ internal static class SitePlanner
             {
                 var places = parking.SelectMany(p => houses.Select(h => (h, p))).ToList();
                 CandidateRooms.Shuffle(places, random);
-                foreach (var place in places.Take(MaxPlaces))
+                foreach (var place in places.Take(MaxPlaces)
+                             .OrderBy(p => GetYardError(p.h) / 1000)
+                             .ThenByDescending(p => GetGarageGap(p.h, p.p))
+                             .ThenBy(p => GetYardError(p.h)))
                     yield return place;
             }
         }
+
+        int GetYardError(Area placedHouse) => Math.Abs(frame.LengthMm - placedHouse.Bottom - settings.FrontYardMm);
+
+        // Больше заданного расстояния не нужно: дальше все места равны
+        int GetGarageGap(Area placedHouse, List<SiteObject> parking) => parking
+            .Where(o => o.Type != SiteObjectType.Driveway)
+            .Select(o => new[]
+            {
+                o.Area.X - placedHouse.Right, placedHouse.X - o.Area.Right,
+                o.Area.Y - placedHouse.Bottom, placedHouse.Y - o.Area.Bottom
+            }.Max())
+            .Append(settings.GarageGapMm)
+            .Min();
 
         IEnumerable<int> GetSteps(int max)
         {

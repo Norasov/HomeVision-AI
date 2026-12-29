@@ -20,6 +20,21 @@ public class BriefFactoryTests
         Assert.Equal([Side.North, Side.East, Side.West], brief.WindowSides);
     }
 
+    // Все комнаты с окнами стоят вдоль одной стены, поэтому к ней повёрнута длинная сторона
+    [Theory]
+    [InlineData(9_870, 6_580, Side.North)]
+    [InlineData(6_580, 9_870, Side.East)]
+    [InlineData(6_580, 9_870, Side.West)]
+    [InlineData(9_870, 6_580, Side.East, Side.West)]
+    public void CreateApartment_OnlyArea_TurnsLongSideToSingleWindowSide(int widthMm, int lengthMm, params Side[] windowSides)
+    {
+        // Arrange, Act
+        var brief = TestBriefs.Create(new ApartmentDto { TotalAreaM2 = 65, WindowSides = [.. windowSides] });
+
+        // Assert
+        Assert.Equal((widthMm, lengthMm), (brief.WidthMm, brief.LengthMm));
+    }
+
     [Fact]
     public void CreateApartment_BothSides_KeepsThemAsGiven()
     {
@@ -55,6 +70,34 @@ public class BriefFactoryTests
         Assert.All(brief.Rooms, r => Assert.True(r.IsAreaAssumed && r.Required));
     }
 
+    // Второй санузел желательный: в маленькой квартире план строится с одним
+    [Theory]
+    [InlineData(null, new[] { true })]
+    [InlineData(3, new[] { true })]
+    [InlineData(4, new[] { true, false })]
+    [InlineData(15, new[] { true, false })]
+    public void CreateApartment_WithoutRooms_AddsSecondBathroomForFourResidents(int? residents, bool[] required)
+    {
+        // Arrange, Act
+        var brief = TestBriefs.CreateDefault(65, residents);
+
+        // Assert
+        Assert.Equal(required, brief.Rooms.Where(r => r.Type == "bathroom").Select(r => r.Required));
+    }
+
+    [Fact]
+    public void CreateApartment_FourResidentsWithRooms_KeepsRoomsAsGiven()
+    {
+        // Arrange
+        var dto = WithRooms(TestBriefs.Room("bedroom"), TestBriefs.Room("bathroom")) with { Residents = 4 };
+
+        // Act
+        var (brief, _) = BriefFactory.CreateApartment(dto, TestBriefs.RoomTypes);
+
+        // Assert
+        Assert.Equal([("bedroom", 1), ("bathroom", 1)], brief!.Rooms.Select(r => (r.Type, r.Count)));
+    }
+
     [Fact]
     public void CreateApartment_RoomWithArea_CopiesMinimumsFromRoomType()
     {
@@ -77,6 +120,7 @@ public class BriefFactoryTests
         { WithApartment(new ApartmentDto { WidthMm = int.MaxValue, LengthMm = int.MaxValue }), "от 20 до 300" },
         { WithRooms(TestBriefs.Room("castle")), "castle" },
         { WithRooms(TestBriefs.Room("bedroom", 8), TestBriefs.Room("children", 8)), "15" },
+        { WithRooms(TestBriefs.Room("boiler")), "только в доме" },
         { WithRooms(), "rooms" },
         { WithRooms([null!]), "rooms" }
     };

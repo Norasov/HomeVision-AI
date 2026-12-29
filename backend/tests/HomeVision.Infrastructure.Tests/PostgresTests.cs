@@ -65,7 +65,7 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
         var count = await context.RoomTypes.CountAsync();
 
         // Assert
-        Assert.Equal(12, count);
+        Assert.Equal(14, count);
     }
 
     [PostgresFact]

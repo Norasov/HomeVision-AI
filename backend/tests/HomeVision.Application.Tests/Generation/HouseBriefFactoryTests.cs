@@ -80,6 +80,40 @@ public class HouseBriefFactoryTests
         Assert.Equal(floors == 1 ? 1 : null, brief.Rooms.Single(r => r.Type == "bedroom").Floor);
     }
 
+    // В двухэтажном доме санузел и так есть на каждом этаже
+    [Theory]
+    [InlineData(1, 3, new[] { true })]
+    [InlineData(1, 4, new[] { true, false })]
+    [InlineData(2, 4, new[] { true, true })]
+    public void Create_WithoutRooms_AddsSecondBathroomForFourResidents(int floors, int residents, bool[] required)
+    {
+        // Arrange, Act
+        var brief = TestBriefs.CreateHouse(new BriefDto
+        {
+            Site = new SiteDto { AreaM2 = 600 },
+            House = new HouseDto { Floors = floors, TotalAreaM2 = 120 * floors },
+            Residents = residents
+        });
+
+        // Assert
+        Assert.Equal(required, brief.Rooms.Where(r => r.Type == "bathroom").Select(r => r.Required));
+    }
+
+    [Fact]
+    public void Create_ToiletAndBoilerWithoutFloor_GoToFirstFloor()
+    {
+        // Arrange, Act
+        var brief = TestBriefs.CreateHouse(new BriefDto
+        {
+            Site = new SiteDto { AreaM2 = 600 },
+            House = new HouseDto { Floors = 2, TotalAreaM2 = 200 },
+            Rooms = [TestBriefs.HouseRoom("toilet"), TestBriefs.HouseRoom("boiler")]
+        });
+
+        // Assert
+        Assert.All(brief.Rooms.Take(2), r => Assert.Equal(1, r.Floor));
+    }
+
     [Fact]
     public void Create_UnknownHouseArea_AddsFifteenPercentToRooms()
     {
@@ -120,6 +154,7 @@ public class HouseBriefFactoryTests
         { "Неизвестный тип", WithRooms(TestBriefs.HouseRoom("cinema")) },
         { "Неизвестный тип", WithRooms(TestBriefs.HouseRoom("stairs")) },
         { "этаж 2", WithRooms(TestBriefs.HouseRoom("bedroom", floor: 2)) },
+        { "только на первом этаже", WithRooms(TestBriefs.HouseRoom("boiler", floor: 2)) with { House = new HouseDto { Floors = 2 } } },
         { "не больше 15", WithRooms(TestBriefs.HouseRoom("bedroom", floor: 1, count: 15)) }    // шестнадцатая — прихожая
     };
 

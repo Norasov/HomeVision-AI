@@ -76,6 +76,26 @@ public class ConflictFinderTests
         Assert.All(conflicts, c => Assert.EndsWith("не может быть уже 3 м, а меньшая сторона квартиры 2,99 м.", c.Message));
     }
 
+    // Кухне-гостиной и двум спальням нужно 3 + 2,5 + 2,5 м стены с окнами и две перегородки по 0,15 м
+    [Theory]
+    [InlineData(1, Side.East)]
+    [InlineData(0, Side.North)]
+    [InlineData(0, Side.East, Side.West)]
+    public void Find_ShortWindowSides_ComparesWithRoomWidths(int expected, params Side[] windowSides)
+    {
+        // Arrange
+        var brief = TestBriefs.Create(new ApartmentDto { WidthMm = 10_000, LengthMm = 6_500, WindowSides = [.. windowSides] });
+
+        // Act
+        var conflicts = ConflictFinder.Find(brief);
+
+        // Assert
+        Assert.Equal(expected, conflicts.Count);
+        Assert.All(conflicts, c => Assert.Equal(
+            ("window_sides_too_short", 8_300, 6_500), (c.Code, c.RequiredMm, c.AvailableMm)));
+        Assert.All(conflicts, c => Assert.Equal(["apartment.windowSides", "rooms"], c.CanChange));
+    }
+
     [Fact]
     public void Find_NoWindowSides_ReturnsWindowConflict()
     {

@@ -59,3 +59,29 @@ test("Car stands across a short driveway and does not block the garage", () => {
   });
   assert.equal(parking(plan), null);
 });
+/** Комната w × h мм с дверью посередине нижней стены. */
+function lonely(type, w, h) {
+  const at = [[-150, -150], [w + 150, -150], [w + 150, h + 150], [-150, h + 150]];
+  const f = {
+    number: 1,
+    elevationMm: 0,
+    heightMm: 2800,
+    stairs: [],
+    nodes: at.map(([x, y], i) => ({ id: String(i), x, y })),
+    walls: at.map((_, i) => ({ id: String(i), from: String(i), to: String((i + 1) % 4), isExternal: true, heightMm: 2800, thicknessMm: 300 })),
+    openings: [{ id: "d", wallId: "2", offsetMm: (w + 300 - 800) / 2, widthMm: 800, type: "door", heightMm: 2100, sillMm: 0 }],
+    rooms: [],
+  };
+  const r = { id: "r", type, name: type, areaMm2: w * h, desiredAreaMm2: w * h, anchor: { x: w / 2, y: h / 2 }, contour: [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => ({ x, y })) };
+  f.rooms = [r];
+  return furnish(f, r).spots.map((s) => s.tag);
+}
+test("A toilet has no shower and a boiler room has its equipment", () => {
+  for (const [w, h] of [[1200, 1500], [1500, 1200], [1200, 2400], [1700, 1600], [2400, 1200]]) {
+    const tags = lonely("toilet", w, h);
+    assert.ok(tags.includes("toilet") && tags.includes("vanity"), `${w} × ${h}: ${tags}`);
+    assert.ok(!tags.includes("shower") && !tags.includes("bath"), `${w} × ${h}: ${tags}`);
+  }
+  for (const [w, h] of [[2000, 3000], [3000, 2000], [2500, 2500], [2000, 4000]])
+    assert.deepEqual(lonely("boiler", w, h).filter((t) => /boiler|tank/.test(t)).sort(), ["boiler", "tank"], `${w} × ${h}`);
+});

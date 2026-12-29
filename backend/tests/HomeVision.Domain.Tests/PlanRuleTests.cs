@@ -93,6 +93,27 @@ public class PlanRuleTests
         Assert.All(violations, v => Assert.Equal("П-03", v.Code));
     }
 
+    // Туалет и котельная не должны вытягиваться в коридор, остальным комнатам форму не ограничивают
+    [Theory]
+    [InlineData("toilet", 2_400, 0)]
+    [InlineData("toilet", 2_410, 1)]
+    [InlineData("boiler", 2_410, 1)]
+    [InlineData("bathroom", 2_410, 0)]
+    public void RoomSizeCheck_LongRoom_DependsOnType(string type, int lengthMm, int expected)
+    {
+        // Arrange
+        var floor = TestPlans.CreateRectangle(1_200, lengthMm);
+        Assert.Null(floor.AddRoom(new Room("R1", type, type, DesiredAreaMm2: 0, new Point(600, 1_000))).Violation);
+        var brief = CreateBrief() with { Rooms = [CreateRequest(type)] };
+
+        // Act
+        var violations = new RoomSizeRule().Check(new Plan(PlanMode.House, [floor]), brief);
+
+        // Assert
+        Assert.Equal(expected, violations.Count);
+        Assert.All(violations, v => Assert.Equal("П-03", v.Code));
+    }
+
     [Theory]
     [InlineData("D5", 1)]    // нет двери санузла
     [InlineData("D1", 5)]    // нет входной двери: недоступно всё
@@ -112,6 +133,8 @@ public class PlanRuleTests
     [Theory]
     [InlineData("children", 1)]    // в детскую только через спальню родителей
     [InlineData("wardrobe", 0)]    // в гардеробную через спальню можно
+    [InlineData("toilet", 1)]      // гости не должны ходить через спальню
+    [InlineData("boiler", 1)]
     public void PrivacyCheck_RoomBehindBedroom_DependsOnType(string type, int expected)
     {
         // Arrange
@@ -127,6 +150,25 @@ public class PlanRuleTests
         Assert.Equal(expected, violations.Count);
         Assert.All(violations, v => Assert.Equal("П-05", v.Code));
         Assert.Empty(new AccessRule().Check(plan, CreateBrief()));
+    }
+
+    [Theory]
+    [InlineData("toilet", 1)]
+    [InlineData("boiler", 1)]
+    [InlineData("wardrobe", 0)]
+    public void PrivacyCheck_BedroomBehindRoom_DependsOnType(string type, int expected)
+    {
+        // Arrange: дверь спальни ведёт не в прихожую, а в соседнюю комнату
+        var plan = Rebuild(
+            openings: o => o.Id != "D4",
+            roomType: r => r.Id == "R5" ? type : r.Type,
+            extra: new Opening("D9", "W9", OpeningType.Door, 1000, 800, 2100, 0));
+
+        // Act
+        var violations = new PrivacyRule().Check(plan, CreateBrief());
+
+        // Assert
+        Assert.Equal(expected, violations.Count);
     }
 
     [Fact]

@@ -504,7 +504,7 @@ form,
   border: 1.5px solid #473b31;
   color: #38291e;
 }
-.zone[data-type="bathroom"] { background: #d3ded8; }
+.zone:is([data-type="bathroom"],[data-type="toilet"]) { background: #d3ded8; }
 .zone:is([data-type="hallway"],[data-type="hall"],[data-type="corridor"]) { background: #f9eee0; }
 .zone[data-type="stairs"] { background: repeating-linear-gradient(#ede0cf 0 6px,#907762 6px 7px); }
 .zone span {
@@ -1000,6 +1000,49 @@ details[open] > * + *,
 .kinds [aria-pressed="true"] small {
   color: inherit;
   opacity: 0.75;
+}
+.facing {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.facing legend {
+  padding: 0;
+  margin-bottom: 7px;
+}
+.facing > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.facing button {
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 6px;
+}
+.facing strong {
+  font-weight: 500;
+}
+.facing button small {
+  font-size: 13px;
+}
+.facing [aria-pressed="true"] small {
+  color: inherit;
+  opacity: 0.75;
+}
+.advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
 }
 .picker {
   display: grid;

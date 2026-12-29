@@ -22,17 +22,24 @@ internal static class TestBriefs
         Create("storage", "Кладовая", 2 * SquareMeter, 1000, 3 * SquareMeter, false),
         Create("kitchenDining", "Кухня-столовая", 20 * SquareMeter, 3000, 30 * SquareMeter, true),
         Create("wardrobe", "Гардеробная", 2 * SquareMeter, 1000, 6 * SquareMeter, false),
-        Create("hall", "Холл", 0, 1000, 14 * SquareMeter, false)
+        Create("hall", "Холл", 0, 1000, 14 * SquareMeter, false),
+        Create("toilet", "Туалет", 1_800_000, 1200, 2_500_000, false),
+        Create("boiler", "Котельная", 6 * SquareMeter, 2000, 7 * SquareMeter, true)
     ];
 
     public static Brief FromArea(decimal areaM2, Side entrance = Side.South, params RoomRequestDto[] rooms) => Create(
         new ApartmentDto { TotalAreaM2 = areaM2, EntranceSide = entrance }, rooms);
 
-    public static Brief Create(ApartmentDto apartment, params RoomRequestDto[] rooms)
+    public static Brief Create(ApartmentDto apartment, params RoomRequestDto[] rooms) => Create(
+        new BriefDto { Mode = PlanMode.Apartment, Apartment = apartment, Rooms = rooms.Length == 0 ? null : [.. rooms] });
+
+    /// <summary>Квартира, для которой комнаты выбирает сервер.</summary>
+    public static Brief CreateDefault(decimal areaM2, int? residents) => Create(
+        new BriefDto { Mode = PlanMode.Apartment, Apartment = new ApartmentDto { TotalAreaM2 = areaM2 }, Residents = residents });
+
+    private static Brief Create(BriefDto dto)
     {
-        var (brief, errors) = BriefFactory.CreateApartment(
-            new BriefDto { Mode = PlanMode.Apartment, Apartment = apartment, Rooms = rooms.Length == 0 ? null : [.. rooms] },
-            RoomTypes);
+        var (brief, errors) = BriefFactory.CreateApartment(dto, RoomTypes);
         Assert.Empty(errors);
         Assert.NotNull(brief);
         return brief;

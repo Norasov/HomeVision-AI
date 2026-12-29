@@ -1,10 +1,11 @@
-import { usualFloor } from "./brief.ts";
+import { needsTwoBathrooms, usualFloor } from "./brief.ts";
 
 type Space = {
   totalAreaM2?: number | null;
   widthMm?: number;
   lengthMm?: number;
   floors?: number;
+  windowSides?: string[] | null;
 };
 type Wish = {
   type: string;
@@ -30,12 +31,20 @@ const weights: Record<string, number> = {
   bedroom: 14,
   children: 12,
   bathroom: 5,
+  toilet: 2.5,
+  boiler: 7,
   hallway: 7,
   hall: 6,
   stairs: 8,
 };
 
-function defaults(house: boolean, floors: number, area: number): Wish[] {
+function defaults(
+  house: boolean,
+  floors: number,
+  area: number,
+  residents: number,
+): Wish[] {
+  const baths = needsTwoBathrooms(residents, area) ? 2 : 1;
   return house
     ? [
         { type: "living", count: 1 },
@@ -43,14 +52,14 @@ function defaults(house: boolean, floors: number, area: number): Wish[] {
         { type: "bedroom", count: 3 },
         ...Array.from({ length: floors }, (_, i) => ({
           type: "bathroom",
-          count: 1,
+          count: floors === 1 ? baths : 1,
           floor: i + 1,
         })),
       ]
     : [
         { type: "kitchenLiving", count: 1 },
         { type: "bedroom", count: area < 45 ? 1 : area <= 75 ? 2 : 3 },
-        { type: "bathroom", count: 1 },
+        { type: "bathroom", count: baths },
         { type: "hallway", count: 1 },
       ];
 }
@@ -79,6 +88,7 @@ export function sketch(
   space: Space,
   wishes: Wish[],
   sizes: Record<string, number>,
+  residents = 0,
 ) {
   const floors = space.floors === 2 ? 2 : 1,
     house = !!space.floors;
@@ -86,13 +96,15 @@ export function sketch(
   const area = totalAreaM2 ?? (widthMm * lengthMm * floors) / 1e6;
   if (!(area > 0) || (totalAreaM2 == null && (widthMm <= 0 || lengthMm <= 0)))
     return null;
-  const ratio = totalAreaM2 ? 1.5 : widthMm / lengthMm;
+  // Если окна квартиры на одной стороне, сервер поворачивает к ней длинную сторону.
+  const turned = !house && /^(east|west)$/.test(space.windowSides?.join() ?? "");
+  const ratio = totalAreaM2 ? (turned ? 1 / 1.5 : 1.5) : widthMm / lengthMm;
   const levels: Zone[][] = Array.from({ length: floors }, () => []);
   function add(type: string, floor: number, desired?: number) {
     const weight = desired || sizes[type] || weights[type] || 4;
     levels[floor - 1].push({ type, weight, x: 0, y: 0, w: 1, h: 1 });
   }
-  const rooms = wishes.length ? wishes : defaults(house, floors, area);
+  const rooms = wishes.length ? wishes : defaults(house, floors, area, residents);
   if (house) {
     add("hallway", 1, rooms.find((r) => r.type === "hallway")?.desiredAreaM2);
     if (floors === 2) {

@@ -1,8 +1,22 @@
 type Wish = { type: string; count: number; floor?: number | null };
 const common = ["kitchenLiving", "living", "kitchenDining", "kitchen"];
+/** Большой семье нужен второй санузел. В жильё меньше 60 м² он почти никогда не помещается. */
+export const needsTwoBathrooms = (residents: number, area: number) =>
+  residents >= 4 && area >= 60;
+/** Комнаты выбраны, но второго санузла среди них нет. Пустой список сервер заполнит сам. */
+export const lacksBathroom = (rooms: Wish[], residents: number, area: number) =>
+  rooms.length > 0 &&
+  needsTwoBathrooms(residents, area) &&
+  rooms.reduce(
+    (n, r) => n + (/^(bathroom|toilet)$/.test(r.type) ? r.count : 0),
+    0,
+  ) < 2;
+/** Комнаты, которые бывают только на одном этаже и по одной. */
+export const onlyFloor = (type: string) =>
+  type === "hall" ? 2 : type === "hallway" || type === "boiler" ? 1 : null;
 /** Этаж, на который сервер сам ставит комнату без указанного этажа. null — он выберет любой. */
 export const usualFloor = (type: string) =>
-  type === "hall" ? 2 : type === "hallway" || common.includes(type) ? 1 : null;
+  onlyFloor(type) ?? (type === "toilet" || common.includes(type) ? 1 : null);
 /**
  * Чего не хватает списку комнат, чтобы генератор вообще мог построить план.
  * Пустой список допустим: тогда набор подбирает сервер.
@@ -16,8 +30,8 @@ export function roomsProblem(rooms: Wish[], house: boolean, floors: number) {
       return "Квартире нужна ровно одна прихожая.";
     if (!rooms.some((r) => common.includes(r.type)))
       return "Добавьте кухню, гостиную или кухню-гостиную.";
-    if (rooms.some((r) => r.type === "corridor" || r.type === "hall"))
-      return "Коридор и холл бывают только в доме, уберите их из списка.";
+    if (rooms.some((r) => /^(corridor|hall|boiler)$/.test(r.type)))
+      return "Коридор, холл и котельная бывают только в доме, уберите их из списка.";
     return "";
   }
   // Прихожую, холл и лестницу сервер добавляет сам, комнатами этажа они не считаются.
@@ -99,6 +113,12 @@ export function mergeBrief(form: any, brief: any) {
     for (const size of ["areaM2", "totalAreaM2", "widthMm", "lengthMm"])
       if (form[k]?.[size] !== undefined) given[k][size] = form[k][size];
   }
+  // Стороны с окнами человек отметил в форме, помощник о них обычно молчит.
+  if (given.apartment)
+    given.apartment = {
+      ...given.apartment,
+      windowSides: given.apartment.windowSides ?? form.apartment?.windowSides,
+    };
   // «Санузел внизу и санузел наверху» помощник иногда записывает как два без этажа, и оба могут оказаться внизу.
   if (given.mode === "house" && (given.house || form.house)?.floors > 1)
     given.rooms = given.rooms?.flatMap((r: Wish) =>
@@ -139,3 +159,16 @@ export function roomSides(sides: Sides = {}, area?: number | null): Sides {
   const own = roomArea(sides);
   return own && own !== area ? {} : sides;
 }
+const compass = ["north", "east", "south", "west"];
+/** Стороны квартиры с окнами. Пока человек не выбирал, это все стороны, кроме входа: так же считает сервер. */
+export const windowSides = (space: {
+  entranceSide?: string;
+  windowSides?: string[] | null;
+}) =>
+  space.windowSides ??
+  compass.filter((s) => s !== (space.entranceSide || "south"));
+/** Где эта сторона для человека, который вошёл в квартиру. */
+export const sideFromEntrance = (side: string, entrance = "south") =>
+  ["сторона входа", "слева от входа", "напротив входа", "справа от входа"][
+    (compass.indexOf(side) - compass.indexOf(entrance) + 4) % 4
+  ];

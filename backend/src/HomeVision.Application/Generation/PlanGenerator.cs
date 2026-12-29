@@ -27,7 +27,7 @@ public sealed class PlanGenerator(
     IEnumerable<ILayoutStrategy> strategies, IEnumerable<IPlanRule> rules, GenerationSettings settings) : IPlanGenerator
 {
     /// <summary>Увеличить при любом изменении, от которого тот же seed даёт другой план (ПВ-05).</summary>
-    public const string Version = "3";
+    public const string Version = "7";
 
     private const string LayoutFailed = "layout";
 

@@ -37,8 +37,11 @@ public class PlanScoreDto
     /// <summary>До 25: спальни и санузел выходят в прихожую или холл.</summary>
     public int Doors { get; init; }
 
-    /// <summary>До 15: площадь окон относительно пола.</summary>
+    /// <summary>До 5: площадь окон относительно пола.</summary>
     public int Light { get; init; }
+
+    /// <summary>До 10: спальни смотрят на восток, гостиная и терраса — на юг.</summary>
+    public int Sun { get; init; }
 
     /// <summary>До 15: нет слишком длинных комнат.</summary>
     public int Proportions { get; init; }

@@ -11,6 +11,7 @@ public static class BriefFactory
     private const int MinAreaM2 = 20;
     private const int MaxAreaM2 = 300;
     internal const int MaxRoomsPerFloor = 15;
+    private const int ResidentsForSecondBathroom = 4;
 
     /// <summary>Возвращает готовую анкету или список ошибок, если её нельзя принять.</summary>
     public static (Brief? Brief, IReadOnlyList<string> Errors) CreateApartment(BriefDto dto, IReadOnlyList<RoomType> roomTypes)
@@ -27,22 +28,27 @@ public static class BriefFactory
         if (areaM2 is < MinAreaM2 or > MaxAreaM2)
             return Fail($"Площадь квартиры — от {MinAreaM2} до {MaxAreaM2} м².");
 
-        var rooms = dto.Rooms ?? GetDefaultRooms(areaM2);
+        var rooms = dto.Rooms ?? GetDefaultRooms(areaM2, dto.Residents);
         if (FindRoomError(rooms, roomTypes) is { } error)
             return Fail(error);
+        if (rooms.Exists(r => r.Type == RoomCodes.Boiler))
+            return Fail("Котельная бывает только в доме.");
         if (rooms.Sum(r => (long)r.Count) > MaxRoomsPerFloor)
             return Fail($"На этаже может быть не больше {MaxRoomsPerFloor} помещений.");
 
-        // Только площадь: прямоугольник 2:3, длинная сторона — ширина
+        // Только площадь: прямоугольник 2:3, длинная сторона — ширина. Если окна на одной стороне, длинная сторона — она
         var areaMm2 = (long)(areaM2 * SquareMeter);
+        var (longSideMm, shortSideMm) = (RoundedRoot(areaMm2 * 3 / 2), RoundedRoot(areaMm2 * 2 / 3));
         var entranceSide = apartment.EntranceSide ?? Side.South;
+        List<Side> windowSides = [.. apartment.WindowSides?.Distinct() ?? Enum.GetValues<Side>().Where(s => s != entranceSide)];
+        var isTurned = windowSides is [Side.East or Side.West];
         var brief = new Brief(
             PlanMode.Apartment,
-            apartment.WidthMm ?? RoundedRoot(areaMm2 * 3 / 2),
-            apartment.LengthMm ?? RoundedRoot(areaMm2 * 2 / 3),
+            apartment.WidthMm ?? (isTurned ? shortSideMm : longSideMm),
+            apartment.LengthMm ?? (isTurned ? longSideMm : shortSideMm),
             IsAssumed: hasArea,
             entranceSide,
-            [.. apartment.WindowSides?.Distinct() ?? Enum.GetValues<Side>().Where(s => s != entranceSide)],
+            windowSides,
             [.. rooms.Select(r => CreateRequest(r, roomTypes.First(t => t.Code == r.Type)))]);
         return (brief, []);
 
@@ -70,13 +76,18 @@ public static class BriefFactory
         type.NeedsWindow,
         room.Required);
 
-    private static List<RoomRequestDto> GetDefaultRooms(decimal areaM2) =>
+    private static List<RoomRequestDto> GetDefaultRooms(decimal areaM2, int? residents) =>
     [
         new() { Type = RoomCodes.KitchenLiving },
         new() { Type = RoomCodes.Bedroom, Count = areaM2 switch { < 45 => 1, <= 75 => 2, _ => 3 } },
         new() { Type = RoomCodes.Bathroom },
-        new() { Type = RoomCodes.Hallway }
+        new() { Type = RoomCodes.Hallway },
+        .. GetSecondBathroom(residents)
     ];
+
+    /// <summary>Второй санузел для большой семьи. Он желательный: если места нет, план строится с одним.</summary>
+    internal static List<RoomRequestDto> GetSecondBathroom(int? residents) =>
+        residents >= ResidentsForSecondBathroom ? [new() { Type = RoomCodes.Bathroom, Required = false }] : [];
 
     /// <summary>Квадратный корень, округлённый до 10 мм. Подбор вместо Math.Sqrt, чтобы обойтись без double.</summary>
     internal static int RoundedRoot(long value)

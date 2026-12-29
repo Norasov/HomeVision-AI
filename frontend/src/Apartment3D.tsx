@@ -410,7 +410,12 @@ function World({
         // и так, чтобы шкаф или открытая дверь не закрывали обзор.
         const cos = Math.cos(a.angle),
           sin = Math.sin(a.angle),
-          aim = { x: a.cx - sin * a.d * 120, y: a.cz - cos * a.d * 120 };
+          // В туалете тесно: взгляд идёт прямо на унитаз и раковину, а не на главную стену.
+          close = /toilet/i.test(room.type) && a.spots.length > 0,
+          middle = (k: "x" | "y") => a.spots.reduce((n, s) => n + s[k], 0) / a.spots.length,
+          aim = close
+            ? { x: middle("x"), y: middle("y") }
+            : { x: a.cx - sin * a.d * 120, y: a.cz - cos * a.d * 120 };
         const tall = [...a.spots.filter((s) => s.h > 1.2), ...leaves];
         let best = p.current,
           most = -1e6;
@@ -439,7 +444,7 @@ function World({
         look.current = {
           yaw: Math.atan2(best.x - aim.x, best.y - aim.y),
           // В маленькой комнате взгляд опускается, иначе видна одна стена.
-          pitch: room.areaMm2 < 9e6 ? -0.34 : -0.12,
+          pitch: close ? -0.6 : room.areaMm2 < 9e6 ? -0.34 : -0.12,
         };
         // В прихожей главной стены нет: взгляд идёт туда, где дальше всего видно.
         if (/hall|corridor/i.test(room.type)) {

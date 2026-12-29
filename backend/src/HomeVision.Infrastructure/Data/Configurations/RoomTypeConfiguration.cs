@@ -27,7 +27,9 @@ public class RoomTypeConfiguration : IEntityTypeConfiguration<RoomType>
             Create(9, "storage", "Кладовая", 2 * SquareMeter, 1000, 3 * SquareMeter, needsWindow: false),
             Create(10, "wardrobe", "Гардеробная", 2 * SquareMeter, 1000, 6 * SquareMeter, needsWindow: false),
             Create(11, "corridor", "Коридор", 0, 1000, 6 * SquareMeter, needsWindow: false),
-            Create(12, "hall", "Холл", 0, 1000, 14 * SquareMeter, needsWindow: false));
+            Create(12, "hall", "Холл", 0, 1000, 14 * SquareMeter, needsWindow: false),
+            Create(13, "toilet", "Туалет", 1_800_000, 1200, 2_500_000, needsWindow: false),
+            Create(14, "boiler", "Котельная", 6 * SquareMeter, 2000, 7 * SquareMeter, needsWindow: true));
     }
 
     private static RoomType Create(

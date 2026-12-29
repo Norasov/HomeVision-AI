@@ -17,13 +17,13 @@ public record BriefDto
 
     public HouseDto? House { get; init; }
 
-    /// <summary>Сколько человек будет жить в доме. Сохраняется вместе с анкетой, на расчёт не влияет.</summary>
+    /// <summary>Сколько человек будет жить. От четырёх сервер добавляет второй санузел, если комнаты не указаны.</summary>
     [Range(1, 15, ErrorMessage = "Поле residents: от 1 до 15.")]
     public int? Residents { get; init; }
 
     public OutdoorDto? Outdoor { get; init; }
 
-    /// <summary>Если список не передан, сервер подставит набор комнат по площади.</summary>
+    /// <summary>Если список не передан, сервер подставит набор комнат по площади и числу жильцов.</summary>
     [MaxLength(30, ErrorMessage = "Поле rooms: не больше 30 записей.")]
     public List<RoomRequestDto>? Rooms { get; init; }
 

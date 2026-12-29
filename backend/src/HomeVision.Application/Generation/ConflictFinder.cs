@@ -27,12 +27,28 @@ public static class ConflictFinder
         if (CheckWidth(brief, required, "квартиры", "apartment") is { } tooNarrow)
             yield return tooNarrow;
 
-        if (brief.WindowSides.Count == 0 && required.Find(r => r.NeedsWindow) is { } withWindow)
+        var withWindows = required.Where(r => r.NeedsWindow).ToList();
+        if (brief.WindowSides.Count == 0 && withWindows.Count > 0)
         {
             yield return new Conflict(
                 "no_window_sides",
-                $"{withWindow.Name}: нужно окно, но окна не разрешены ни на одной стороне.",
+                $"{withWindows[0].Name}: нужно окно, но окна не разрешены ни на одной стороне.",
                 ["apartment.windowSides"]);
+            yield break;
+        }
+
+        // Каждая комната занимает у стены с окнами не меньше своей ширины, соседей на одной стороне делит перегородка
+        var partitions = Math.Max(0, withWindows.Sum(r => r.Count) - brief.WindowSides.Count);
+        var neededMm = withWindows.Sum(r => r.Count * r.MinWidthMm) + partitions * Wall.DefaultPartitionThicknessMm;
+        var availableMm = brief.WindowSides.Sum(s => s is Side.North or Side.South ? brief.WidthMm : brief.LengthMm);
+        if (neededMm > availableMm)
+        {
+            yield return new Conflict(
+                "window_sides_too_short",
+                $"Комнатам с окнами нужно не меньше {ToM(neededMm)} м наружной стены, а на сторонах с окнами {ToM(availableMm)} м.",
+                ["apartment.windowSides", "rooms"],
+                RequiredMm: neededMm,
+                AvailableMm: availableMm);
         }
     }
 

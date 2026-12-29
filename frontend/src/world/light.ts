@@ -146,6 +146,7 @@ type Finish = {
 export function finishOf(type: string): Finish {
   if (/bath|toilet|shower/i.test(type))
     return { floor: "tileFloor", walls: "stone" };
+  if (/boiler/i.test(type)) return { floor: "tileFloor", walls: "plaster" };
   if (/hallway/i.test(type))
     return { floor: "stone", walls: "plaster", wallColor: "#ece1d1" };
   if (/child/i.test(type))

@@ -10,6 +10,20 @@ test("sketch_ApartmentArea_UpdatesDefaultBedrooms", () => {
   assert.deepEqual([44, 45, 75, 76].map(beds), [1, 2, 2, 3]);
 });
 
+test("sketch_FourResidents_ShowsSecondBathroomWhereItFits", () => {
+  const baths = (space, residents) =>
+    sketch(space, [], {}, residents)
+      .levels.flat()
+      .filter((r) => r.type === "bathroom").length;
+  assert.deepEqual(
+    [undefined, 3, 4].map((n) => baths({ totalAreaM2: 65 }, n)),
+    [1, 1, 2],
+  );
+  assert.equal(baths({ totalAreaM2: 44 }, 4), 1);
+  assert.equal(baths({ totalAreaM2: 120, floors: 1 }, 4), 2);
+  assert.equal(baths({ totalAreaM2: 160, floors: 2 }, 4), 2);
+});
+
 test("sketch_HouseDimensions_RespectsFloorsAndRoomWeights", () => {
   const rooms = [
     { type: "bedroom", count: 2, floor: 2, desiredAreaM2: 17 },
@@ -65,4 +79,10 @@ test("sketch_DesiredSizes_PreservesProportions", () => {
     {},
   ).levels[0];
   assert.ok(Math.abs(a.w * a.h - 2 * b.w * b.h) < 1e-8);
+});
+
+test("sketch_SingleWindowSide_TurnsLongSideToIt", () => {
+  const ratio = (windowSides) => sketch({ totalAreaM2: 65, windowSides }, [], {}).ratio;
+  assert.deepEqual([undefined, ["north"], ["east", "west"]].map(ratio), [1.5, 1.5, 1.5]);
+  assert.deepEqual([["east"], ["west"]].map(ratio), [1 / 1.5, 1 / 1.5]);
 });

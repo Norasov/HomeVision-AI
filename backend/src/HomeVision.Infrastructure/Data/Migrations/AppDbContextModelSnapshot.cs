@@ -591,6 +591,26 @@ namespace HomeVision.Infrastructure.Data.Migrations
                             MinWidthMm = 1000,
                             Name = "Холл",
                             NeedsWindow = false
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0000-000000000013"),
+                            Code = "toilet",
+                            DefaultAreaMm2 = 2500000L,
+                            MinAreaMm2 = 1800000L,
+                            MinWidthMm = 1200,
+                            Name = "Туалет",
+                            NeedsWindow = false
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0000-000000000014"),
+                            Code = "boiler",
+                            DefaultAreaMm2 = 7000000L,
+                            MinAreaMm2 = 6000000L,
+                            MinWidthMm = 2000,
+                            Name = "Котельная",
+                            NeedsWindow = true
                         });
                 });
 

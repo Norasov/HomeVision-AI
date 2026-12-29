@@ -17,7 +17,7 @@ public class RoomTypesControllerTests(ApiFactory factory) : IClassFixture<ApiFac
         // Assert
         var body = await JsonAssert.GenericResponseAsync(response, HttpStatusCode.OK);
         var types = body["data"]!.AsArray();
-        Assert.Equal(12, types.Count);
+        Assert.Equal(14, types.Count);
         var bathroom = types.Single(t => t!["code"]!.GetValue<string>() == "bathroom")!;
         Assert.Equal("Санузел", bathroom["name"]!.GetValue<string>());
         Assert.Equal(3_500_000, bathroom["minAreaMm2"]!.GetValue<long>());

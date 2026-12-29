@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   asWishes,
-  hasSize, changeCount, mergeBrief, oneSize, roomArea, roomSides, roomsProblem, usualFloor } from "../src/brief.ts";
+  hasSize, changeCount, lacksBathroom, mergeBrief, oneSize, roomArea, roomSides, roomsProblem, sideFromEntrance, usualFloor, windowSides } from "../src/brief.ts";
 const room = (type, floor, count = 1) => ({ type, floor, count });
 test("Incomplete room lists are explained before the request", () => {
   assert.equal(roomsProblem([], true, 2), "");
@@ -142,6 +142,30 @@ test("A room can be described by its sides", () => {
   assert.deepEqual(roomSides({ width: 4 }, 18), { width: 4 });
   assert.deepEqual(roomSides(undefined, 18), {});
 });
+test("A second bathroom is suggested to a family of four", () => {
+  const bath = (count) => ({ type: "bathroom", count }),
+    kitchen = { type: "kitchen", count: 1 },
+    suggest = (residents, area, ...rooms) =>
+      lacksBathroom(rooms, residents, area);
+  assert.equal(suggest(4, 65, kitchen, bath(1)), true);
+  assert.equal(suggest(4, 65, kitchen), true);
+  assert.equal(suggest(3, 65, kitchen, bath(1)), false);
+  // Два санузла бывают и одной записью, и двумя.
+  assert.equal(suggest(5, 65, bath(2)), false);
+  assert.equal(suggest(5, 65, bath(1), bath(1)), false);
+  // Гостевой туалет — тоже второй санузел.
+  assert.equal(suggest(4, 65, bath(1), { type: "toilet", count: 1 }), false);
+  // В маленькую квартиру второй не помещается, а пустой список сервер заполнит сам.
+  assert.equal(suggest(4, 59, kitchen, bath(1)), false);
+  assert.equal(suggest(4, 65), false);
+});
+test("A toilet and a boiler room go to the first floor, a boiler room only to a house", () => {
+  assert.equal(usualFloor("toilet"), 1);
+  assert.equal(usualFloor("boiler"), 1);
+  const rooms = [room("kitchenLiving"), room("hallway"), room("boiler")];
+  assert.match(roomsProblem(rooms, false, 1), /котельная/);
+  assert.equal(roomsProblem(rooms, true, 1), "");
+});
 test("Bathrooms without a floor are shared between the floors", () => {
   const merge = (floors, ...rooms) =>
     mergeBrief(
@@ -160,4 +184,21 @@ test("Bathrooms without a floor are shared between the floors", () => {
     [2, { type: "bedroom", count: 2, floor: null }],
   ])
     assert.deepEqual(merge(floors, room), [room]);
+});
+test("Window sides are every side but the entrance until the person chooses", () => {
+  assert.deepEqual(windowSides({ entranceSide: "south" }), ["north", "east", "west"]);
+  assert.deepEqual(windowSides({}), ["north", "east", "west"]);
+  assert.deepEqual(windowSides({ entranceSide: "east", windowSides: ["west"] }), ["west"]);
+  assert.deepEqual(windowSides({ windowSides: [] }), []);
+});
+test("A side is named as seen by someone who walks in", () => {
+  const names = (entrance) => ["north", "east", "south", "west"].map((s) => sideFromEntrance(s, entrance));
+  assert.deepEqual(names("south"), ["напротив входа", "справа от входа", "сторона входа", "слева от входа"]);
+  assert.deepEqual(names("west"), ["слева от входа", "напротив входа", "справа от входа", "сторона входа"]);
+});
+test("The assistant keeps the chosen window sides unless it names new ones", () => {
+  const form = { apartment: { totalAreaM2: 65, windowSides: ["north"] } };
+  const sides = (apartment) => mergeBrief(form, { mode: "apartment", apartment }).apartment.windowSides;
+  assert.deepEqual(sides({ totalAreaM2: 70 }), ["north"]);
+  assert.deepEqual(sides({ totalAreaM2: 70, windowSides: ["east"] }), ["east"]);
 });

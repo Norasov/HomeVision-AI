@@ -136,6 +136,21 @@ function Symbol({ s }: { s: Obstacle }) {
             <ellipse cy={d * 0.14} rx={w * 0.42} ry={d * 0.35} fill="#fffdf8" />
           </>
         );
+      case "boiler":
+        return (
+          <>
+            {box(x, y, w, d, 20, "#e6e2da")}
+            <circle cy={-d * 0.2} r={90} fill="#fffdf8" />
+            <path d={`M${x + 80} ${-y - 90}H${-x - 80}`} />
+          </>
+        );
+      case "tank":
+        return (
+          <>
+            <circle r={w / 2} fill="#e4eceb" />
+            <circle r={w * 0.12} />
+          </>
+        );
       case "plant":
         return (
           <>
@@ -236,9 +251,9 @@ function Drawing({ f, labels = true }: { f: Floor; labels?: boolean }) {
           key={r.id}
           points={r.contour.map((p) => p.x + "," + p.y).join(" ")}
           fill={
-            /bath/i.test(r.type)
+            /bath|toilet/i.test(r.type)
               ? "url(#planTile)"
-              : /hall|corridor|stairs|storage/i.test(r.type)
+              : /hall|corridor|stairs|storage|boiler/i.test(r.type)
                 ? "url(#planStone)"
                 : "url(#planWood)"
           }
@@ -565,7 +580,7 @@ export function SiteView({ plan, bare = false }: { plan: Plan; bare?: boolean })
             <g key={i}>
               <rect x={o.x} y={o.y} width={o.widthMm} height={o.lengthMm} rx={pool ? 300 : 40} fill={look[0]} stroke={pool ? "#f6f1e6" : "#a89680"} strokeWidth={pool ? 260 : 30} />
               {!bare && look[1] && (
-                <text x={o.x + o.widthMm / 2} y={o.y + o.lengthMm / 2 + 130} textAnchor="middle" fontSize={460} fill="#2f2620">
+                <text x={o.x + o.widthMm / 2} y={o.y + o.lengthMm / 2 + 220} textAnchor="middle" fontSize={Math.min(700, (o.widthMm * 1.6) / look[1].length)} fill="#2f2620">
                   {look[1]}
                 </text>
               )}

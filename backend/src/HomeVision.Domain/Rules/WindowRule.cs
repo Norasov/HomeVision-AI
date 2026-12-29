@@ -3,7 +3,7 @@ using HomeVision.Domain.Planning;
 
 namespace HomeVision.Domain.Rules;
 
-/// <summary>П-06. У жилых комнат и кухни есть окно на наружной стене, в квартире — только на разрешённых сторонах.</summary>
+/// <summary>П-06. У жилых комнат, кухни и котельной есть окно на наружной стене, в квартире — только на разрешённых сторонах.</summary>
 public sealed class WindowRule : IPlanRule
 {
     public string Code => "П-06";

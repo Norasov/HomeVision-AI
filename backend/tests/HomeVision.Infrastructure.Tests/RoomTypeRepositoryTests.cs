@@ -22,6 +22,8 @@ public class RoomTypeRepositoryTests
     [InlineData("wardrobe", "Гардеробная", 2_000_000, 1000, 6_000_000, false)]
     [InlineData("corridor", "Коридор", 0, 1000, 6_000_000, false)]
     [InlineData("hall", "Холл", 0, 1000, 14_000_000, false)]
+    [InlineData("toilet", "Туалет", 1_800_000, 1200, 2_500_000, false)]
+    [InlineData("boiler", "Котельная", 6_000_000, 2000, 7_000_000, true)]
     public async Task GetAll_SeededType_MatchesSpecification(
         string code, string name, long minAreaMm2, int minWidthMm, long defaultAreaMm2, bool needsWindow)
     {
@@ -39,7 +41,7 @@ public class RoomTypeRepositoryTests
     }
 
     [Fact]
-    public async Task GetAll_SeededDatabase_ReturnsTwelveTypesSortedByName()
+    public async Task GetAll_SeededDatabase_ReturnsAllTypesSortedByName()
     {
         // Arrange
         await using var context = await CreateSeededContextAsync();
@@ -48,7 +50,7 @@ public class RoomTypeRepositoryTests
         var types = await new RoomTypeRepository(context, new MemoryCache(new MemoryCacheOptions())).GetAllAsync(CancellationToken.None);
 
         // Assert
-        Assert.Equal(12, types.Count);
+        Assert.Equal(14, types.Count);
         Assert.Equal(types.OrderBy(t => t.Name).Select(t => t.Code), types.Select(t => t.Code));
         Assert.Empty(context.ChangeTracker.Entries());
     }

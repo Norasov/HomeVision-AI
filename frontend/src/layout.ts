@@ -32,6 +32,8 @@ const weight: Record<string, number> = {
   shower: 8,
   toilet: 6,
   vanity: 6,
+  boiler: 10,
+  tank: 8,
   sofa: 9,
   tv: 5,
   table: 6,
@@ -53,6 +55,8 @@ const heights: Record<string, number> = {
   bath: 0.57,
   shower: 0.06,
   toilet: 0.42,
+  boiler: 1.1,
+  tank: 1.5,
   vanity: 0.85,
   shoes: 1.1,
   shelf: 0.62,
@@ -375,7 +379,21 @@ export function furnish(f: Floor, r: Room) {
         );
         along("shelf", [1, 3, 2, 0], [[0.79, 0.38]], { at: 0.5, tall: true });
       }
-    } else if (/bath|toilet|shower/i.test(r.type)) {
+    } else if (/toilet/i.test(r.type)) {
+      along("toilet", [0, 1, 3, 2], [[0.42, 0.56]], { at: 1 });
+      along(
+        "vanity",
+        [0, 1, 3, 2],
+        [
+          [0.6, 0.42],
+          [0.45, 0.35],
+        ],
+        { tall: true, at: -1 },
+      );
+    } else if (/boiler/i.test(r.type)) {
+      along("boiler", [0, 1, 3, 2], [[0.6, 0.6]], { tall: true, at: -1 });
+      along("tank", [0, 1, 3, 2], [[0.6, 0.6]], { tall: true });
+    } else if (/bath|shower/i.test(r.type)) {
       const bath =
         d > 1.72 && w > 1.9
           ? along("bath", [3], [[Math.min(1.7, d - 0.06), 0.78]], { gap: 0.04 })

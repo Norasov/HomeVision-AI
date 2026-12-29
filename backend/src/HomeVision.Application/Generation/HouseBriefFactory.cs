@@ -47,11 +47,13 @@ public static class HouseBriefFactory
         if (house.TotalAreaM2 is < MinHouseAreaM2 or > MaxHouseAreaM2)
             return Fail(HouseAreaError);
 
-        var given = dto.Rooms ?? GetDefaultRooms(house.Floors);
+        var given = dto.Rooms ?? GetDefaultRooms(house.Floors, dto.Residents);
         if (FindRoomError(given, roomTypes) is { } roomError)
             return Fail(roomError);
         if (house.Floors == 1 && given.Exists(r => r.Floor == 2))
             return Fail("В доме один этаж, а для комнаты указан этаж 2.");
+        if (given.Exists(r => r.Type == RoomCodes.Boiler && r.Floor == 2))
+            return Fail("Котельная бывает только на первом этаже.");
 
         var rooms = CreateRooms(given, house.Floors, roomTypes, settings);
         var ordinary = rooms.Where(r => r.Type != RoomCodes.Stairs).ToList();
@@ -136,16 +138,16 @@ public static class HouseBriefFactory
         }
     }
 
-    /// <summary>Общие комнаты и прихожая по умолчанию на первом этаже, холл на втором, остальные — на любом.</summary>
+    /// <summary>Общие комнаты, прихожая, туалет и котельная по умолчанию на первом этаже, холл на втором, остальные — на любом.</summary>
     private static int? GetUsualFloor(string type, int floors) => type switch
     {
         _ when floors == 1 => 1,
-        RoomCodes.Hallway => 1,
+        RoomCodes.Hallway or RoomCodes.Toilet or RoomCodes.Boiler => 1,
         RoomCodes.Hall => 2,
         _ => RoomCodes.Common.Contains(type) ? 1 : null
     };
 
-    private static List<RoomRequestDto> GetDefaultRooms(int floors)
+    private static List<RoomRequestDto> GetDefaultRooms(int floors, int? residents)
     {
         List<RoomRequestDto> rooms =
         [
@@ -157,6 +159,8 @@ public static class HouseBriefFactory
         ];
         if (floors == 2)
             rooms.Add(new() { Type = RoomCodes.Bathroom, Floor = 2 });
+        else
+            rooms.AddRange(GetSecondBathroom(residents));
         return rooms;
     }
 

@@ -2,6 +2,7 @@
 export type Score = {
   doors: number;
   light: number;
+  sun: number;
   proportions: number;
   pipes: number;
   areas: number;
@@ -18,10 +19,17 @@ const reasons: [keyof Score, number, string, number, string][] = [
   ],
   [
     "light",
-    12,
+    4,
     "Окон достаточно для площади комнат",
-    8,
+    2,
     "Окон мало для площади комнат",
+  ],
+  [
+    "sun",
+    7,
+    "Комнаты стоят по солнцу",
+    3,
+    "Комнаты стоят не по солнцу: спальням лучше восток, гостиной — юг",
   ],
   [
     "proportions",

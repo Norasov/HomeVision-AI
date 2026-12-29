@@ -44,6 +44,12 @@ public sealed record GenerationSettings
     public long DrivewayAreaMm2 { get; init; } = 30_000_000;
 
     public int HouseMarginMm { get; init; } = 1000;
+
+    /// <summary>Желаемое расстояние от дома до улицы. Если так не помещается, берётся ближайшее возможное.</summary>
+    public int FrontYardMm { get; init; } = 5000;
+
+    /// <summary>Желаемое расстояние от дома до гаража и навеса, чтобы они не закрывали окна.</summary>
+    public int GarageGapMm { get; init; } = 2000;
     public int StairsWidthMm { get; init; } = 2000;
     public int StairsLengthMm { get; init; } = 4000;
 

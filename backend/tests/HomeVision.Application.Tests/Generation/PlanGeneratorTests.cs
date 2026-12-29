@@ -98,6 +98,40 @@ public class PlanGeneratorTests
         });
     }
 
+    // Если второму санузлу не хватило места, план всё равно есть, а у единственного санузла нет номера
+    [Theory]
+    [InlineData(65, new[] { "Санузел 1", "Санузел 2" })]
+    [InlineData(44, new[] { "Санузел" })]
+    public void Generate_FourResidents_AddsSecondBathroomWhenItFits(int areaM2, string[] expected)
+    {
+        // Arrange
+        var brief = TestBriefs.CreateDefault(areaM2, residents: 4);
+
+        // Act
+        var result = Generate(brief, seed: 1);
+
+        // Assert
+        Assert.NotEmpty(result.Variants);
+        Assert.All(result.Variants, plan => Assert.Equal(
+            expected, plan.Floors[0].Rooms.Where(r => r.Type == "bathroom").Select(r => r.Name).Order()));
+    }
+
+    [Fact]
+    public void Generate_ApartmentWithToilet_ReturnsPlansPassingAllRules()
+    {
+        // Arrange
+        var brief = TestBriefs.FromArea(
+            65, Side.South, TestBriefs.Room("kitchenLiving"), TestBriefs.Room("bedroom", 2), TestBriefs.Room("bathroom"),
+            TestBriefs.Room("toilet"), TestBriefs.Room("hallway"));
+
+        // Act
+        var result = Generate(brief, seed: 1, new GenerationSettings { TimeLimitMs = TimeLimitMs });
+
+        // Assert
+        Assert.NotEmpty(result.Variants);
+        Assert.All(result.Variants, plan => Assert.All(Rules, rule => Assert.Empty(rule.Check(plan, brief))));
+    }
+
     [Fact]
     public void Generate_Apartment65_FirstVariantHasBedroomsBehindHallway()
     {
@@ -264,6 +298,31 @@ public class PlanGeneratorTests
             Assert.Contains(plan.Floors[0].Rooms, r => CountWindows(plan.Floors[0], r) == 2);
             AssertWindowsMatchArea(plan);
         });
+    }
+
+    // У городской квартиры окна обычно на одной или двух сторонах, а вход бывает с любой
+    [Theory]
+    [InlineData(60, Side.South, Side.North)]
+    [InlineData(65, Side.South, Side.North)]
+    [InlineData(65, Side.South, Side.East)]
+    [InlineData(65, Side.East, Side.West)]
+    [InlineData(65, Side.South, Side.North, Side.East)]
+    [InlineData(75, Side.South, Side.South)]
+    [InlineData(85, Side.South, Side.North)]
+    [InlineData(65, Side.South, Side.West)]
+    [InlineData(85, Side.South, Side.East, Side.West)]
+    public void Generate_FewWindowSides_ReturnsPlansPassingAllRules(int areaM2, Side entrance, params Side[] windowSides)
+    {
+        // Arrange
+        var brief = TestBriefs.Create(
+            new ApartmentDto { TotalAreaM2 = areaM2, EntranceSide = entrance, WindowSides = [.. windowSides] });
+
+        // Act
+        var result = Generate(brief, seed: 1);
+
+        // Assert
+        Assert.NotEmpty(result.Variants);
+        Assert.All(result.Variants, plan => Assert.All(Rules, rule => Assert.Empty(rule.Check(plan, brief))));
     }
 
     /// <summary>В комнате до 21,6 м² одно окно, в большей — два. На кухне второе окно может уступить место двери на террасу.</summary>

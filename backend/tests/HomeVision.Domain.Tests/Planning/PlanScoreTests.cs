@@ -1,3 +1,4 @@
+using HomeVision.Domain.Geometry;
 using HomeVision.Domain.Planning;
 
 namespace HomeVision.Domain.Tests.Planning;
@@ -13,9 +14,9 @@ public class PlanScoreTests
         // Act
         var score = PlanScore.Create(plan);
 
-        // Assert: санузел далеко от кухни, поэтому за трубы баллов нет
-        Assert.Equal(new PlanScore(Doors: 25, Light: 14, Proportions: 13, Pipes: 0, Areas: 19, Corridors: 9), score);
-        Assert.Equal(80, score.Total);
+        // Assert: санузел далеко от кухни, поэтому за трубы баллов нет. Спальни выходят на север, гостиная — на запад
+        Assert.Equal(new PlanScore(Doors: 25, Light: 5, Sun: 0, Proportions: 13, Pipes: 0, Areas: 19, Corridors: 9), score);
+        Assert.Equal(71, score.Total);
     }
 
     [Theory]
@@ -54,9 +55,9 @@ public class PlanScoreTests
     // Спальня 4 × 4 м: до 1/8 пола не хватает одного окна 1 × 1 м, двух достаточно
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(1, 8)]
-    [InlineData(2, 15)]
-    [InlineData(3, 15)]
+    [InlineData(1, 3)]
+    [InlineData(2, 5)]
+    [InlineData(3, 5)]
     public void Create_BedroomWindows_CountsTheirTotalArea(int windows, int expected)
     {
         // Arrange
@@ -72,6 +73,61 @@ public class PlanScoreTests
 
         // Assert
         Assert.Equal(expected, score.Light);
+    }
+
+    // Север сверху: W1 — северная стена, W2 — восточная, W3 — южная, W4 — западная
+    [Theory]
+    [InlineData("bedroom", "W2", 10)]
+    [InlineData("children", "W2", 10)]
+    [InlineData("bedroom", "W3", 0)]
+    [InlineData("bedroom", "W1", 0)]
+    [InlineData("living", "W3", 10)]
+    [InlineData("kitchenLiving", "W3", 10)]
+    [InlineData("living", "W4", 0)]
+    [InlineData("kitchen", "W1", 10)]    // для кухни сторона не важна, оценивать нечего
+    public void Create_WindowSide_DependsOnRoomType(string type, string wallId, int expected)
+    {
+        // Arrange
+        var floor = CreateOneRoom(4_000, 4_000, type);
+        AddWindow(floor, "O1", wallId);
+
+        // Act
+        var score = PlanScore.Create(CreatePlan(floor));
+
+        // Assert
+        Assert.Equal(expected, score.Sun);
+    }
+
+    [Fact]
+    public void Create_WindowsOnTwoSides_OneGoodSideIsEnough()
+    {
+        // Arrange
+        var floor = CreateOneRoom(4_000, 4_000);
+        AddWindow(floor, "O1", "W1");
+        AddWindow(floor, "O2", "W2");
+
+        // Act
+        var score = PlanScore.Create(CreatePlan(floor));
+
+        // Assert
+        Assert.Equal(10, score.Sun);
+    }
+
+    // В тестовом доме нет окон, поэтому гостиная и спальня баллов не дают, а терраса даёт треть
+    [Theory]
+    [InlineData(2_000, 11_600, 3)]
+    [InlineData(2_000, 3_000, 0)]
+    [InlineData(9_600, 6_000, 0)]
+    public void Create_Terrace_CountsOnlySouthOfHouse(int x, int y, int expected)
+    {
+        // Arrange: дом занимает на участке от 5 до 11,6 м с севера на юг
+        var plan = TestHouse.WithObjects(new SiteObject(SiteObjectType.Terrace, new Area(x, y, 3_000, 2_000)));
+
+        // Act
+        var score = PlanScore.Create(plan);
+
+        // Assert
+        Assert.Equal(expected, score.Sun);
     }
 
     [Theory]
@@ -96,6 +152,7 @@ public class PlanScoreTests
     [InlineData("kitchen", 15)]
     [InlineData("kitchenLiving", 15)]
     [InlineData("bathroom", 15)]
+    [InlineData("toilet", 15)]
     [InlineData("bedroom", 0)]
     public void Create_BathroomOnFirstFloor_NeedsKitchenOrBathroomNearby(string nextRoom, int expected)
     {
@@ -111,6 +168,7 @@ public class PlanScoreTests
 
     [Theory]
     [InlineData("bathroom", 15)]
+    [InlineData("toilet", 15)]
     [InlineData("storage", 8)]
     [InlineData("kitchen", 8)]
     [InlineData("living", 0)]
@@ -119,6 +177,21 @@ public class PlanScoreTests
     {
         // Arrange
         var plan = CreatePlan(CreateTwoRooms(1, roomBelow, "kitchen"), CreateTwoRooms(2, "bathroom", "bedroom"));
+
+        // Act
+        var score = PlanScore.Create(plan);
+
+        // Assert
+        Assert.Equal(expected, score.Pipes);
+    }
+
+    [Theory]
+    [InlineData("kitchen", 15)]
+    [InlineData("bedroom", 0)]
+    public void Create_Toilet_NeedsPipesLikeBathroom(string nextRoom, int expected)
+    {
+        // Arrange
+        var plan = CreatePlan(CreateTwoRooms(1, "toilet", nextRoom));
 
         // Act
         var score = PlanScore.Create(plan);
@@ -160,12 +233,15 @@ public class PlanScoreTests
 
     private static Plan CreatePlan(params Floor[] floors) => new(PlanMode.House, floors);
 
-    private static Floor CreateOneRoom(int widthMm, int lengthMm)
+    private static Floor CreateOneRoom(int widthMm, int lengthMm, string type = "bedroom")
     {
         var floor = TestPlans.CreateRectangle(widthMm, lengthMm);
-        Assert.Null(floor.AddRoom(TestPlans.CreateRoom("R1", "Спальня", 1_000, 1_000)).Violation);
+        Assert.Null(floor.AddRoom(TestPlans.CreateRoom("R1", "Комната", 1_000, 1_000) with { Type = type }).Violation);
         return floor;
     }
+
+    private static void AddWindow(Floor floor, string id, string wallId) => Assert.Null(floor.AddOpening(new Opening(
+        id, wallId, OpeningType.Window, OffsetMm: 1_000, WidthMm: 1_800, HeightMm: 1_500, SillMm: 900)).Violation);
 
     /// <summary>Две комнаты в прямоугольнике 10,15 × 4 м, между ними перегородка W5.</summary>
     private static Floor CreateTwoRooms(int number, string leftType, string rightType, int partitionX = 5_075)

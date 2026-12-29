@@ -10,6 +10,12 @@ public static class RoomCodes
     public const string Bedroom = "bedroom";
     public const string Children = "children";
     public const string Bathroom = "bathroom";
+
+    /// <summary>Гостевой туалет: унитаз и раковина.</summary>
+    public const string Toilet = "toilet";
+
+    /// <summary>Котельная бывает только в доме на первом этаже.</summary>
+    public const string Boiler = "boiler";
     public const string Hallway = "hallway";
     public const string Storage = "storage";
     public const string Wardrobe = "wardrobe";

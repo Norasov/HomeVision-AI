@@ -687,6 +687,8 @@ function Desk({ s, kit }: Piece) {
 }
 function Vanity({ s, kit, lamp }: Piece) {
   const w = s.width,
+    // У узкой тумбы в туалете раковина и зеркало меньше, иначе они уходят в стену.
+    k = Math.min(1, w / 0.6),
     back = -s.depth / 2;
   return (
     <group>
@@ -710,11 +712,12 @@ function Vanity({ s, kit, lamp }: Piece) {
         ]}
         m={kit.get("white", { color: "#f4f1ea", roughness: 0.18, side: T.DoubleSide })}
         position={[0, 0.81, 0.02]}
+        scale={k}
       />
       <Model name="kitchen/faucet" kit={kit} tint="#d9ad68" position={[0, 0.81, back + 0.07]} scale={[0.75, 0.72, 0.75]} />
       {/* Зеркало с подсветкой по контуру. */}
       <mesh position={[0, 1.55, back + 0.012]} rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[0.385, 0.385, 0.016, 64]} />
+        <cylinderGeometry args={[0.385 * k, 0.385 * k, 0.016, 64]} />
         <primitive
           object={kit.get("matte", {
             color: "#fff2dd",
@@ -725,7 +728,7 @@ function Vanity({ s, kit, lamp }: Piece) {
         />
       </mesh>
       <mesh position={[0, 1.55, back + 0.026]} rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[0.36, 0.36, 0.02, 64]} />
+        <cylinderGeometry args={[0.36 * k, 0.36 * k, 0.02, 64]} />
         <primitive object={kit.get("mirror")} attach="material" />
       </mesh>
       <Model name="bathroom/towels" kit={kit} position={[w / 2 - 0.17, 0.12, 0.02]} scale={0.38} />
@@ -771,6 +774,33 @@ function Shower({ s, kit }: Piece) {
     </group>
   );
 }
+/** Напольный котёл с дымоходом до потолка. */
+function Boiler({ s, kit, H }: Piece) {
+  const { width: w, depth: d, h } = s,
+    flue = -d * 0.2;
+  return (
+    <group>
+      <Boxes m={kit.get("dark")} list={[[0, 0.03, 0, w - 0.06, 0.06, d - 0.06]]} />
+      <Boxes m={kit.get("white")} list={[[0, h / 2 + 0.03, 0, w, h - 0.06, d]]} />
+      <Boxes m={kit.get("dark")} cast={false} list={[[0, h - 0.17, d / 2, w * 0.7, 0.14, 0.012]]} />
+      <Boxes m={kit.get("steel")} cast={false} list={[[0, h * 0.42, d / 2, w * 0.5, 0.012, 0.03]]} />
+      <Turned points={[[0, 0], [0.08, 0], [0.08, H - h], [0, H - h]]} m={kit.get("steel")} position={[0, h, flue]} />
+    </group>
+  );
+}
+/** Бак с горячей водой. */
+function Tank({ s, kit }: Piece) {
+  const r = s.width / 2 - 0.02,
+    { h } = s;
+  return (
+    <group>
+      <Turned points={[[0, 0.06], [r, 0.06], [r, h - 0.1], [r * 0.8, h - 0.02], [0, h]]} m={kit.get("white")} />
+      <Turned points={[[0, 0], [r * 0.8, 0], [r * 0.8, 0.06], [0, 0.06]]} m={kit.get("dark")} />
+      <Turned points={[[r, 0], [r + 0.006, 0], [r + 0.006, 0.03], [r, 0.03]]} m={kit.get("steel")} position-y={h * 0.72} />
+      <Turned points={[[0, 0], [0.025, 0], [0.025, 0.16], [0, 0.16]]} m={kit.get("steel")} position={[0, h - 0.01, 0]} />
+    </group>
+  );
+}
 const pieces: Record<string, (p: Piece) => ReactNode> = {
   kitchen: (p) => <Kitchen {...p} />,
   table: (p) => <Table {...p} />,
@@ -784,6 +814,8 @@ const pieces: Record<string, (p: Piece) => ReactNode> = {
   vanity: (p) => <Vanity {...p} />,
   bath: (p) => <Bath {...p} />,
   shower: (p) => <Shower {...p} />,
+  boiler: (p) => <Boiler {...p} />,
+  tank: (p) => <Tank {...p} />,
   toilet: ({ kit, s }) => <Model name="bathroom/toilet" kit={kit} position={[0, 0.05, -s.depth / 2 + 0.265]} />,
   nightstand: ({ kit }) => <Model name="bedroom/nightstand" kit={kit} scale={[1, 0.98, 0.9]} />,
   armchair: ({ kit }) => <Model name="furniture/lounge_chair" kit={kit} />,
