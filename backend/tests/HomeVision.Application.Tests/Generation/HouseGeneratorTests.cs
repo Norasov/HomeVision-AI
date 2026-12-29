@@ -53,6 +53,20 @@ public class HouseGeneratorTests
     }
 
     [Fact]
+    public void Generate_ControlHouse_BigRoomsHaveSecondWindow()
+    {
+        // Arrange
+        var brief = TestBriefs.CreateHouse(TestBriefs.ControlHouse());
+
+        // Act
+        var result = Generate(brief, seed: 1);
+
+        // Assert
+        Assert.NotEmpty(result.Variants);
+        Assert.All(result.Variants, PlanGeneratorTests.AssertWindowsMatchArea);
+    }
+
+    [Fact]
     public void Generate_ControlHouse_PlacesAllOptionalObjects()
     {
         // Arrange: приложение Б доказывает, что на участке хватает места всему

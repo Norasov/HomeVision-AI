@@ -14,6 +14,9 @@ public sealed record PlanScore(int Doors, int Light, int Proportions, int Pipes,
     /// <summary>Насколько санузел может заходить на чужую комнату этажом ниже.</summary>
     private const int MaxOverlapMm = 300;
 
+    /// <summary>Во сколько раз пол может быть больше окон, чтобы в комнате хватало света.</summary>
+    public const int FloorToWindow = 8;
+
     private const long Million = 1_000_000;
 
     private static readonly string[] Bedrooms = [RoomCodes.Bedroom, RoomCodes.Children];
@@ -50,7 +53,7 @@ public sealed record PlanScore(int Doors, int Light, int Proportions, int Pipes,
         var rooms = floors
             .SelectMany(f => f.Areas.Rooms
                 .Where(r => RoomCodes.Common.Contains(r.Room.Type) || Bedrooms.Contains(r.Room.Type))
-                .Select(r => (r.AreaMm2, LitMm2: Math.Min(r.AreaMm2, 8 * f.GetWindowsMm2(r.Room)))))
+                .Select(r => (r.AreaMm2, LitMm2: Math.Min(r.AreaMm2, FloorToWindow * f.GetWindowsMm2(r.Room)))))
             .ToList();
         return GetPoints(15, rooms.Sum(r => r.LitMm2), rooms.Sum(r => r.AreaMm2));
     }

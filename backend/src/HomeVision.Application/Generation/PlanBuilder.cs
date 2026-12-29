@@ -48,7 +48,7 @@ internal static class PlanBuilder
 
         var borders = floor.Walls.Select(w => Border.Create(w, areas.Value)).ToList();
         AddDoors(floor, borders, brief, settings);
-        AddWindows(floor, borders, brief, settings);
+        AddWindows(floor, areas.Value, borders, brief, settings);
         return floor;
     }
 
@@ -171,26 +171,49 @@ internal static class PlanBuilder
         }
     }
 
-    private static void AddWindows(Floor floor, List<Border> borders, Brief brief, GenerationSettings settings)
+    /// <summary>
+    /// Ставит окно на самую длинную наружную стену. Большой комнате одного мало, поэтому второе стоит
+    /// на другой наружной стене, а если её нет — рядом на той же. На единственной стене кухни место второго окна
+    /// остаётся двери на террасу, её ставит SitePlanner.
+    /// </summary>
+    private static void AddWindows(Floor floor, FloorAreas areas, List<Border> borders, Brief brief, GenerationSettings settings)
     {
         var typesWithWindow = brief.Rooms.Where(r => r.NeedsWindow).Select(r => r.Type).ToHashSet();
+        var maxAreaMm2 = (long)PlanScore.FloorToWindow * settings.WindowWidthMm * settings.WindowHeightMm;
+        var hasTerrace = brief.House?.Objects.Any(o => o.Type == SiteObjectType.Terrace) == true;
         var number = 0;
-        foreach (var room in floor.Rooms.Where(r => typesWithWindow.Contains(r.Type)))
+        foreach (var (room, contour) in areas.Rooms.Where(r => typesWithWindow.Contains(r.Room.Type)))
         {
-            var wall = borders
+            var walls = borders
                 .Where(b => b.Touches(room) && b.OuterSide is { } side && brief.WindowSides.Contains(side))
                 .Select(b => b.Wall)
-                .MaxBy(w => w.LengthMm);
-            if (wall is null)
+                .OrderByDescending(w => w.LengthMm)
+                .ToList();
+            if (walls.Count == 0)
                 continue;
 
-            var widthMm = Math.Min(settings.WindowWidthMm, wall.LengthMm - 2 * settings.ExternalWallMm);
+            var isBig = contour.AreaMm2 > maxAreaMm2;
+            var hasPlaceForTwo = walls[0].LengthMm >= 2 * settings.WindowWidthMm
+                && !(hasTerrace && RoomCodes.Kitchens.Contains(room.Type));
+            AddToWall(walls[0], count: isBig && walls.Count == 1 && hasPlaceForTwo ? 2 : 1);
+            if (isBig && walls.Count > 1)
+                AddToWall(walls[1], count: 1);
+        }
+
+        // Окна делят стену на равные простенки
+        void AddToWall(Wall wall, int count)
+        {
+            var widthMm = Math.Min(settings.WindowWidthMm, (wall.LengthMm - (count + 1) * settings.ExternalWallMm) / count);
             if (widthMm <= 0)
-                continue;
+                return;
 
-            _ = floor.AddOpening(new Opening(
-                $"O{++number}", wall.Id, OpeningType.Window, (wall.LengthMm - widthMm) / 2, widthMm,
-                settings.WindowHeightMm, settings.WindowSillMm)).Value;
+            var gapMm = (wall.LengthMm - count * widthMm) / (count + 1);
+            for (var i = 0; i < count; i++)
+            {
+                _ = floor.AddOpening(new Opening(
+                    $"O{++number}", wall.Id, OpeningType.Window, gapMm + i * (gapMm + widthMm), widthMm,
+                    settings.WindowHeightMm, settings.WindowSillMm)).Value;
+            }
         }
     }
 

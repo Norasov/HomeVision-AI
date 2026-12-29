@@ -242,6 +242,52 @@ public class PlanGeneratorTests
         Assert.IsAssignableFrom<OperationCanceledException>(exception);
     }
 
+    // Окна 1,8 × 1,5 м хватает на 21,6 м² пола. Если окна разрешены на одной стороне, оба стоят на одной стене
+    [Theory]
+    [InlineData(Side.North, Side.East, Side.West)]
+    [InlineData(Side.North)]
+    public void Generate_BigKitchenLiving_HasSecondWindow(params Side[] windowSides)
+    {
+        // Arrange
+        var brief = TestBriefs.Create(new ApartmentDto { TotalAreaM2 = 65, WindowSides = [.. windowSides] },
+            TestBriefs.Room("kitchenLiving", areaM2: 30), TestBriefs.Room("bedroom", areaM2: 15),
+            TestBriefs.Room("hallway"), TestBriefs.Room("bathroom"));
+
+        // Act
+        var result = Generate(brief, seed: 1);
+
+        // Assert
+        Assert.NotEmpty(result.Variants);
+        Assert.All(result.Variants, plan =>
+        {
+            Assert.All(Rules, rule => Assert.Empty(rule.Check(plan, brief)));
+            Assert.Contains(plan.Floors[0].Rooms, r => CountWindows(plan.Floors[0], r) == 2);
+            AssertWindowsMatchArea(plan);
+        });
+    }
+
+    /// <summary>В комнате до 21,6 м² одно окно, в большей — два. На кухне второе окно может уступить место двери на террасу.</summary>
+    internal static void AssertWindowsMatchArea(Plan plan) => Assert.All(plan.Floors, floor =>
+        Assert.All(AreaCalculator.CalculateArea(floor).Value.Rooms.Where(r => CountWindows(floor, r.Room) > 0), r =>
+        {
+            var windows = CountWindows(floor, r.Room);
+            var hasTerraceDoor = r.Room.Type == "kitchenDining" && CountOuterOpenings(floor, r.Room, OpeningType.Door) > 0;
+            if (r.AreaMm2 <= 21_600_000)
+                Assert.Equal(1, windows);
+            else
+                Assert.InRange(windows, hasTerraceDoor ? 1 : 2, 2);
+        }));
+
+    private static int CountWindows(Floor floor, Room room) => CountOuterOpenings(floor, room, OpeningType.Window);
+
+    private static int CountOuterOpenings(Floor floor, Room room, OpeningType type)
+    {
+        var areas = AreaCalculator.CalculateArea(floor).Value;
+        return floor.Openings.Count(o => o.Type == type
+            && WallNeighbors.FindOuterSide(areas, floor.Walls.First(w => w.Id == o.WallId)) is not null
+            && WallNeighbors.Find(areas, floor.Walls.First(w => w.Id == o.WallId)) is var (first, second) && (first ?? second) == room);
+    }
+
     private static GenerationResult Generate(Brief brief, long seed, GenerationSettings? settings = null) =>
         new PlanGenerator([new TemplateLayoutStrategy()], Rules, settings ?? new GenerationSettings { MaxAttempts = 1000, TimeLimitMs = TimeLimitMs })
             .Generate(brief, seed, CancellationToken.None);
