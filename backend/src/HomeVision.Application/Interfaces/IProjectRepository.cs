@@ -19,6 +19,9 @@ public interface IProjectRepository
 
     Task<PagedResponse<List<ProjectVersionListItemDto>>> GetVersionsAsync(Guid projectId, PageQuery page, CancellationToken cancellationToken);
 
+    /// <summary>Удаляет черновики гостей, которые не меняли с указанного времени. Возвращает их число.</summary>
+    Task<int> DeleteDraftsAsync(DateTime updatedBefore, CancellationToken cancellationToken);
+
     /// <summary>Возвращает false, если проект успел изменить кто-то другой (Б-18).</summary>
     Task<bool> TrySaveAsync(CancellationToken cancellationToken);
 }

@@ -42,6 +42,30 @@ public class AssistantControllerTests(ApiFactory factory) : IClassFixture<ApiFac
         await JsonAssert.GenericResponseAsync(response, expected);
     }
 
+    // Анкета целиком уходит в Gemini, поэтому её размер тоже ограничен
+    [Theory]
+    [InlineData(30, 7, 4, HttpStatusCode.ServiceUnavailable)]    // ключа Gemini в тестах нет
+    [InlineData(31, 7, 4, HttpStatusCode.BadRequest)]
+    [InlineData(1, 51, 4, HttpStatusCode.BadRequest)]
+    [InlineData(1, 7, 5, HttpStatusCode.BadRequest)]
+    public async Task Send_BriefSize_IsLimited(int rooms, int typeLength, int windowSides, HttpStatusCode expected)
+    {
+        // Arrange: отдельный экземпляр, чтобы не тратить общий лимит запросов класса
+        using var limited = factory.WithWebHostBuilder(_ => { });
+        var brief = new
+        {
+            mode = "apartment",
+            apartment = new { totalAreaM2 = 65, windowSides = Enumerable.Repeat("north", windowSides) },
+            rooms = Enumerable.Repeat(new { type = new string('a', typeLength) }, rooms)
+        };
+
+        // Act
+        var response = await limited.CreateClient().PostAsJsonAsync(Url, new { message = "Текст", consent = true, brief });
+
+        // Assert
+        await JsonAssert.GenericResponseAsync(response, expected);
+    }
+
     // API-25
     [Fact]
     public async Task Send_EleventhRequestInMinute_Returns429()

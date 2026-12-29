@@ -54,5 +54,10 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
             .OrderByDescending(v => v.Number)
             .ToPagedResponseAsync(page, cancellationToken);
 
+    public Task<int> DeleteDraftsAsync(DateTime updatedBefore, CancellationToken cancellationToken) =>
+        context.Projects
+            .Where(p => p.OwnerId == null && p.UpdatedAt < updatedBefore)
+            .ExecuteDeleteAsync(cancellationToken);
+
     public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => context.TrySaveAsync(cancellationToken);
 }

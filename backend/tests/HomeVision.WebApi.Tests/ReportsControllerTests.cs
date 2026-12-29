@@ -60,6 +60,7 @@ public class ReportsControllerTests(ApiFactory factory) : IClassFixture<ApiFacto
 
     // Раздел 9.2 ТЗ, Ф-05
     [Theory]
+    [InlineData("CleanupDraftsJob", 1, 30)]
     [InlineData("CleanupRunsJob", 2, 0)]
     [InlineData("UsageReportJob", 2, 30)]
     public async Task Schedule_NightJob_StartsOnceADayInUtc(string name, int hour, int minute)

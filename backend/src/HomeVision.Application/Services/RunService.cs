@@ -20,7 +20,7 @@ public interface IRunService
 
 /// <summary>Проверяет анкету, запускает генератор и сохраняет результат.</summary>
 public class RunService(
-    IGenerationRunRepository runs, IRoomTypeRepository roomTypes, IPlanGenerator generator,
+    IGenerationRunRepository runs, IRoomTypeRepository roomTypes, IPlanGenerator generator, GenerationQueue queue,
     IMapper mapper, ILogger<RunService> logger) : IRunService
 {
     public async Task<GenericResponse<GenerationRunDto>> CreateAsync(BriefDto dto, string? userId, CancellationToken cancellationToken)
@@ -40,8 +40,18 @@ public class RunService(
         if (brief is null)
             return GenericResponse<GenerationRunDto>.Fail(400, [.. errors]);
 
-        var startedAt = Stopwatch.GetTimestamp();
-        var result = generator.Generate(brief, seed, cancellationToken);
+        var startedAt = 0L;    // ожидание в очереди в длительность запуска не входит
+        var result = await queue.RunAsync(() =>
+        {
+            startedAt = Stopwatch.GetTimestamp();
+            return generator.Generate(brief, seed, cancellationToken);
+        }, cancellationToken);
+        if (result is null)
+        {
+            logger.LogWarning("Run rejected: the generator is busy");
+            return GenericResponse<GenerationRunDto>.Fail(503, "Сервер занят: слишком много людей создают планировки. Повторите через минуту.");
+        }
+
         var run = new GenerationRun
         {
             UserId = userId,

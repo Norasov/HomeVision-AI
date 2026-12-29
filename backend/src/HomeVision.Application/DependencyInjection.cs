@@ -34,6 +34,10 @@ public static class DependencyInjection
         // У генератора, стратегий и проверок нет состояния, поэтому один экземпляр на приложение
         services.AddSingleton(generationSettings);
         services.AddSingleton<IPlanGenerator, PlanGenerator>();
+
+        // Запуск занимает Parallelism ядер. Ожидание вместе с пределом генератора (10 + 10 с) короче, чем ждёт сайт (22 с)
+        services.AddSingleton(new GenerationQueue(
+            Math.Max(1, Environment.ProcessorCount / generationSettings.Parallelism), maxWait: TimeSpan.FromSeconds(10)));
         services.AddSingleton<ILayoutStrategy, TemplateLayoutStrategy>();
         services.AddSingleton<ILayoutStrategy, SlicingLayoutStrategy>();
         services.AddSingleton<IPlanRule, BoundsRule>();

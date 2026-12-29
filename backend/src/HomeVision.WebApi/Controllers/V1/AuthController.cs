@@ -15,6 +15,7 @@ public class AuthController(
 {
     /// <summary>Регистрация. Новый пользователь получает роль Customer.</summary>
     [HttpPost("register")]
+    [EnableRateLimiting(WebApiRegistration.LoginPolicy)]
     public async Task<ActionResult<GenericResponse<UserDto>>> Register(RegisterDto dto, CancellationToken cancellationToken) =>
         ToResponse(await authService.RegisterAsync(dto, cancellationToken));
 

@@ -7,6 +7,7 @@ using HomeVision.WebApi.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HomeVision.WebApi.Controllers.V1;
 
@@ -70,6 +71,7 @@ public class ListingsController(
 
     /// <summary>Копирует проект к себе. Для платного нужна одобренная заявка.</summary>
     [HttpPost("{id:guid}/copy")]
+    [EnableRateLimiting(WebApiRegistration.SavePolicy)]
     [Authorize]
     public async Task<ActionResult<GenericResponse<CreatedProjectDto>>> Copy(Guid id, CancellationToken cancellationToken) =>
         ToResponse(await accessRequests.CopyAsync(id, UserId!, cancellationToken));

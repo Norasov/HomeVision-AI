@@ -108,6 +108,28 @@ public class PipelineTests
         Assert.Contains(factory.Logs.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("429"));
     }
 
+    // Каждый из этих запросов записывает в базу целый план
+    [Theory]
+    [InlineData("/api/v1/projects")]
+    [InlineData("/api/v1/projects/00000000-0000-0000-0000-000000000001/versions")]
+    [InlineData("/api/v1/listings/00000000-0000-0000-0000-000000000001/copy")]
+    public async Task PostSavingPlan_OverLimit_Returns429(string path)
+    {
+        // Arrange
+        using var factory = new ApiFactory();
+        using var limited = factory.WithWebHostBuilder(b => b.UseSetting("RateLimits:SavePerMinute", "2"));
+        var client = limited.CreateClient();
+
+        // Act
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 3; i++)
+            statuses.Add((await client.PostAsJsonAsync(path, new { })).StatusCode);
+
+        // Assert
+        Assert.DoesNotContain(HttpStatusCode.TooManyRequests, statuses.Take(2));
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[2]);
+    }
+
     [Theory]
     [InlineData("GET", "/api/v1/unknown", HttpStatusCode.NotFound)]
     [InlineData("GET", "/api/v2/demo/apartment", HttpStatusCode.NotFound)]

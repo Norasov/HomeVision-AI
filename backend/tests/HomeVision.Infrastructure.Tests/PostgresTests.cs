@@ -317,6 +317,34 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
         Assert.Contains(recent.Id, ids);
     }
 
+    // CleanupDraftsJob: проект с владельцем не удаляется, сколько бы его ни меняли
+    [PostgresFact]
+    public async Task DeleteDrafts_OldProjects_KeepsRecentAndOwned()
+    {
+        // Arrange
+        var limit = DateTime.UtcNow.AddDays(-30);
+        var user = new AppUser { UserName = "drafts@homevision.test", Email = "drafts@homevision.test", FullName = "Автор" };
+        var old = CreateProject();
+        var recent = CreateProject();
+        var owned = CreateProject();
+        (old.CreatedAt, old.UpdatedAt) = (limit.AddDays(-60), limit.AddMinutes(-1));
+        (recent.CreatedAt, recent.UpdatedAt) = (limit.AddDays(-60), limit.AddMinutes(1));    // создан давно, но изменён недавно
+        (owned.OwnerId, owned.UpdatedAt) = (user.Id, limit.AddDays(-60));
+        await SaveAsync(user, old, recent, owned);
+        await using var context = database.CreateContext();
+
+        // Act
+        var deleted = await new ProjectRepository(context).DeleteDraftsAsync(limit, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, deleted);
+        var ids = await context.Projects.Select(p => p.Id).ToListAsync();
+        Assert.DoesNotContain(old.Id, ids);
+        Assert.Contains(recent.Id, ids);
+        Assert.Contains(owned.Id, ids);
+        Assert.False(await context.ProjectVersions.AnyAsync(v => v.ProjectId == old.Id));
+    }
+
     // Ф-04: группировка и среднее выполняются запросом SQL
     [PostgresFact]
     public async Task CreateReport_Twice_KeepsOneRow()

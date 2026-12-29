@@ -2,8 +2,10 @@ using Asp.Versioning;
 using HomeVision.Application.DTOs;
 using HomeVision.Application.Responses;
 using HomeVision.Application.Services;
+using HomeVision.WebApi.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HomeVision.WebApi.Controllers.V1;
 
@@ -15,6 +17,7 @@ public class ProjectsController(IProjectService projectService) : ApiControllerB
 
     /// <summary>Сохраняет вариант запуска. Гость получает ключ черновика, и только в этом ответе.</summary>
     [HttpPost]
+    [EnableRateLimiting(WebApiRegistration.SavePolicy)]
     public async Task<ActionResult<GenericResponse<CreatedProjectDto>>> Create(
         CreateProjectDto dto, CancellationToken cancellationToken) =>
         ToResponse(await projectService.CreateAsync(dto, UserId, cancellationToken));
@@ -60,6 +63,7 @@ public class ProjectsController(IProjectService projectService) : ApiControllerB
 
     /// <summary>Сохраняет ещё один вариант как новую версию.</summary>
     [HttpPost("{id:guid}/versions")]
+    [EnableRateLimiting(WebApiRegistration.SavePolicy)]
     public async Task<ActionResult<GenericResponse<ProjectDto>>> AddVersion(
         Guid id, [FromHeader(Name = DraftKeyHeader)] string? draftKey, AddProjectVersionDto dto, CancellationToken cancellationToken) =>
         ToResponse(await projectService.AddVersionAsync(id, GetAccess(draftKey), dto, cancellationToken));

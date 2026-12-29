@@ -36,6 +36,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Password", UserPassword);
         builder.UseSetting("RateLimits:LoginPerMinute", "1000");
+        builder.UseSetting("RateLimits:SavePerMinute", "1000");
         builder.UseSetting("App:FrontendBaseUrl", AllowedOrigin);
         builder.UseSetting("Smtp:Host", "");
         builder.UseSetting("Gemini:ApiKey", "");    // в User Secrets разработчика может лежать настоящий ключ

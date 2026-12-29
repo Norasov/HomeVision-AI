@@ -24,6 +24,7 @@ public record BriefDto
     public OutdoorDto? Outdoor { get; init; }
 
     /// <summary>Если список не передан, сервер подставит набор комнат по площади.</summary>
+    [MaxLength(30, ErrorMessage = "Поле rooms: не больше 30 записей.")]
     public List<RoomRequestDto>? Rooms { get; init; }
 
     /// <summary>Целое число строкой: JavaScript теряет точность больших чисел. Без него сервер выберет случайное.</summary>
@@ -45,12 +46,14 @@ public record ApartmentDto
     public Side? EntranceSide { get; init; }
 
     /// <summary>Где разрешены окна. По умолчанию все стороны, кроме стороны входа.</summary>
+    [MaxLength(4, ErrorMessage = "Поле apartment.windowSides: не больше 4 сторон.")]
     public List<Side>? WindowSides { get; init; }
 }
 
 public class RoomRequestDto
 {
     [Required(ErrorMessage = "У комнаты не указан type.")]
+    [MaxLength(50, ErrorMessage = "Поле type: не больше 50 символов.")]
     public string? Type { get; init; }
 
     [Range(1, 15, ErrorMessage = "Поле count: от 1 до 15.")]

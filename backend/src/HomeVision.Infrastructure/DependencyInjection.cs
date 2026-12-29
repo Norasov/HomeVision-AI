@@ -119,6 +119,7 @@ public static class DependencyInjection
         services.AddScoped<IUsageReportService, UsageReportService>();
         services.AddQuartz(quartz =>
         {
+            AddJob<CleanupDraftsJob>("0 30 1 * * ?");    // до очистки запусков: запуск удалённого черновика уйдёт в ту же ночь
             AddJob<CleanupRunsJob>("0 0 2 * * ?");
             AddJob<UsageReportJob>("0 30 2 * * ?");
 

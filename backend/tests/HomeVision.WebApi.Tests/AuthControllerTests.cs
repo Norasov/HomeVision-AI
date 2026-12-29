@@ -139,6 +139,24 @@ public class AuthControllerTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, statuses[5]);
     }
 
+    // Регистрация входит в общий лимит входа: иначе скрипт заполнит базу пользователями
+    [Fact]
+    public async Task Register_SixthRequestInMinute_Returns429()
+    {
+        // Arrange
+        using var limited = factory.WithWebHostBuilder(b => b.UseSetting("RateLimits:LoginPerMinute", "5"));
+        var client = limited.CreateClient();
+
+        // Act
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 6; i++)
+            statuses.Add((await client.PostAsJsonAsync("/api/v1/auth/register", new { })).StatusCode);
+
+        // Assert
+        Assert.All(statuses.Take(5), s => Assert.Equal(HttpStatusCode.BadRequest, s));
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[5]);
+    }
+
     // Б-06, Б-07
     [Fact]
     public async Task Login_CorrectPassword_ReturnsTokenWithClaimsForHour()
