@@ -39,11 +39,11 @@ public class VariantSelectorTests
     [Fact]
     public void Select_ManyDifferentPlans_ReturnsNoMoreThanLimit()
     {
-        // Arrange
+        // Arrange: проверяется только число вариантов, поэтому разница в баллах не ограничена
         var plans = Enumerable.Range(1, 5).Select(i => CreateTwoRooms(i * 3000, "bedroom", "bathroom"));
 
         // Act
-        var selected = VariantSelector.Select(plans, new GenerationSettings());
+        var selected = VariantSelector.Select(plans, new GenerationSettings { MaxScoreGap = 100 });
 
         // Assert
         Assert.Equal(3, selected.Count);
@@ -63,6 +63,32 @@ public class VariantSelectorTests
     }
 
     [Fact]
+    public void Select_BedroomOpensToHallway_GoesBeforePlanWithBetterAreas()
+    {
+        // Arrange: у первого плана площади точнее, но из прихожей нет двери в спальню
+        Plan[] plans = [CreateTwoRooms(9000, "bedroom", "hallway"), CreateTwoRooms(7100, "bedroom", "hallway", hasDoor: true)];
+
+        // Act
+        var selected = VariantSelector.Select(plans, new GenerationSettings());
+
+        // Assert
+        Assert.Same(plans[1], selected[0]);
+    }
+
+    [Fact]
+    public void Select_PlanMuchWorseThanBest_IsNotReturned()
+    {
+        // Arrange: без двери план теряет 20 баллов, а допустимая разница — 15
+        Plan[] plans = [CreateTwoRooms(7100, "bedroom", "hallway", hasDoor: true), CreateTwoRooms(5000, "bedroom", "hallway")];
+
+        // Act
+        var selected = VariantSelector.Select(plans, new GenerationSettings());
+
+        // Assert
+        Assert.Same(plans[0], Assert.Single(selected));
+    }
+
+    [Fact]
     public void Select_RoomsTouchByCorner_AreNotNeighbors()
     {
         // Arrange: нижняя перегородка чуть левее или чуть правее верхней, общая стена по диагонали 200 мм
@@ -79,7 +105,8 @@ public class VariantSelectorTests
         AreaCalculator.CalculateArea(plan.Floors[0]).Value.Rooms[0].AreaMm2;
 
     /// <summary>Две комнаты в прямоугольнике 18 × 4 м, wallX — положение перегородки.</summary>
-    private static Plan CreateTwoRooms(int wallX, string leftType, string rightType, string leftId = "R1", string rightId = "R2")
+    private static Plan CreateTwoRooms(
+        int wallX, string leftType, string rightType, string leftId = "R1", string rightId = "R2", bool hasDoor = false)
     {
         var floor = new Floor(1, 0, 2800);
         AddWall(floor, "W1", -150, -150, 18_150, -150, 300);
@@ -89,6 +116,8 @@ public class VariantSelectorTests
         AddWall(floor, "W5", wallX, -150, wallX, 4150, 150);
         Assert.Null(floor.AddRoom(new Room(leftId, leftType, leftType, 1_000_000, new Point(wallX / 2, 2000))).Violation);
         Assert.Null(floor.AddRoom(new Room(rightId, rightType, rightType, 1_000_000, new Point((wallX + 18_000) / 2, 2000))).Violation);
+        if (hasDoor)
+            Assert.Null(floor.AddOpening(new Opening("D1", "W5", OpeningType.Door, 1000, 800, 2100, SillMm: 0)).Violation);
         return new Plan(PlanMode.Apartment, [floor]);
     }
 

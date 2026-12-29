@@ -202,10 +202,9 @@ internal static class SitePlanner
     /// <summary>Двери на террасу, которые можно поставить в наружные стены кухни рядом с окнами.</summary>
     private static IEnumerable<Opening> FindTerraces(Floor floor, FloorAreas areas, GenerationSettings settings)
     {
-        string[] kitchens = [RoomCodes.KitchenDining, RoomCodes.KitchenLiving, RoomCodes.Kitchen];
         var walls = floor.Walls
             .Where(w => WallNeighbors.FindOuterSide(areas, w) is not null)
-            .Where(w => WallNeighbors.Find(areas, w) is var (first, second) && kitchens.Contains((first ?? second)!.Type))
+            .Where(w => WallNeighbors.Find(areas, w) is var (first, second) && RoomCodes.Kitchens.Contains((first ?? second)!.Type))
             .OrderByDescending(w => w.LengthMm);
         var number = floor.Openings.Count(o => o.Type == OpeningType.Door) + 1;
         foreach (var wall in walls)

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Building2,
   Car,
+  Check,
   House,
   Minus,
   Plus,
@@ -17,6 +18,7 @@ import { api, go, save, read, Action, useData, Data, session } from "./api";
 import { MapView, SiteView } from "./PlanDrawing";
 import { Tabs, Viewer } from "./Viewer";
 import { Facts, plural } from "./Cards";
+import { scoreReasons, type Score } from "./score";
 import type { Plan } from "./geometry";
 import {
   changeCount,
@@ -782,6 +784,25 @@ export async function storeProject(payload: {
     });
   go("project/" + r.id, session() ? "" : "Черновик сохранён в этом браузере.");
 }
+function Comfort({ score }: { score: Score }) {
+  const { good, weak } = scoreReasons(score);
+  return (
+    <ul className="comfort">
+      {good.map((text) => (
+        <li key={text}>
+          <Check size={16} aria-label="Плюс" />
+          {text}
+        </li>
+      ))}
+      {weak.map((text) => (
+        <li key={text} className="weak">
+          <Minus size={16} aria-label="Минус" />
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
 export function Result({ run, project }: { run: any; project?: string }) {
   const [idx, pick] = useState(0),
     [title, name] = useState("Моя планировка");
@@ -825,6 +846,7 @@ export function Result({ run, project }: { run: any; project?: string }) {
               }}
             >
               <strong>Вариант {a.number}</strong>
+              {a.score && <span>Удобство {a.score.total} из 100</span>}
               {a.plan.floors.map((f: Plan["floors"][number]) => (
                 <MapView key={f.number} floor={f} bare />
               ))}
@@ -846,6 +868,13 @@ export function Result({ run, project }: { run: any; project?: string }) {
             ))}
           </div>
           <Facts list={about(v.plan)} />
+          {/* В запуске, сохранённом до появления оценки, баллов нет. */}
+          {v.score && (
+            <>
+              <h3>Удобство {v.score.total} из 100</h3>
+              <Comfort score={v.score} />
+            </>
+          )}
           {v.plan.floors.map((f: Plan["floors"][number]) => (
             <div className="rooms" key={f.number}>
               <h3>{f.number} этаж</h3>

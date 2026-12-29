@@ -75,13 +75,13 @@ public sealed class SlicingLayoutStrategy : ILayoutStrategy
         }
 
         return Rows(
-            Fill(Zone.Back, isColumns: true),
+            Fill(Zone.Back),
             isStairsBehind
                 ? Columns(Fill(Zone.Left), Rows(stairs, center), Fill(Zone.Right))
                 : Columns(Rows(Fill(Zone.BehindStairs), stairs, Fill(Zone.Left)), center, Fill(Zone.Right)));
 
-        LayoutNode? Fill(Zone zone, bool isColumns = false) => zones.Contains(zone)
-            ? Stack(roomsByFloor.Select(byZone => Arrange([.. byZone[zone]], isColumns, random)))
+        LayoutNode? Fill(Zone zone) => zones.Contains(zone)
+            ? Stack(roomsByFloor.Select(byZone => Arrange([.. byZone[zone]], zone, random)))
             : null;
 
         static StackNode Stack(IEnumerable<LayoutNode> parts) => new([.. parts]);
@@ -123,14 +123,21 @@ public sealed class SlicingLayoutStrategy : ILayoutStrategy
     }
 
     /// <summary>Комнаты зоны идут в ряд, а две соседние иногда делят одно место поперёк ряда.</summary>
-    private static LayoutNode Arrange(List<RoomNode> rooms, bool isColumns, SplitMix64 random)
+    private static LayoutNode Arrange(List<RoomNode> rooms, Zone zone, SplitMix64 random)
     {
+        var isColumns = zone == Zone.Back;
+
         // Последняя комната боковой зоны — ближайшая к входу
         var parts = rooms.OrderBy(IsLiving).ToList<LayoutNode>();
         if (parts.Count > 1 && random.Next(2) == 0)
         {
             var index = random.Next(parts.Count - 1);
-            parts[index] = (isColumns ? Rows(parts[index], parts[index + 1]) : Columns(parts[index], parts[index + 1]))!;
+            var (first, second) = (parts[index], parts[index + 1]);
+
+            // Гостиной нужна дверь из прихожей, а прихожая от правой зоны слева
+            if (zone == Zone.Right && second is RoomNode room && IsLiving(room))
+                (first, second) = (second, first);
+            parts[index] = (isColumns ? Rows(first, second) : Columns(first, second))!;
             parts.RemoveAt(index + 1);
         }
 

@@ -6,12 +6,10 @@ namespace HomeVision.Application.Generation;
 /// <summary>Отбирает лучшие и различающиеся планы (шаг 8 раздела 7.3).</summary>
 public static class VariantSelector
 {
-    private const long Million = 1_000_000;
-
     public static IReadOnlyList<Plan> Select(IEnumerable<Plan> plans, GenerationSettings settings)
     {
         // Сортировка устойчивая: при равенстве остаётся порядок кандидатов, и ответ не меняется (ПВ-01)
-        var candidates = plans.Select(p => Candidate.Create(p, settings.InteriorDoorWidthMm)).OrderBy(c => c.Deviation).ToList();
+        var candidates = plans.Select(p => Candidate.Create(p, settings.InteriorDoorWidthMm)).OrderByDescending(c => c.Score).ToList();
 
         // Без желательной комнаты план показывается, только если ни один план с ней не получился
         var mostRooms = candidates.Select(c => c.Rooms.Count).DefaultIfEmpty().Max();
@@ -20,6 +18,10 @@ public static class VariantSelector
         // То же с бассейном и другими желательными объектами участка
         var fewestUnmet = candidates.Select(c => c.UnmetCount).DefaultIfEmpty().Min();
         candidates.RemoveAll(c => c.UnmetCount > fewestUnmet);
+
+        // Разнообразие не должно приводить к заметно худшим планам
+        var bestScore = candidates.Select(c => c.Score).DefaultIfEmpty().Max();
+        candidates.RemoveAll(c => c.Score < bestScore - settings.MaxScoreGap);
 
         // Сначала лучшие планы с разными соседствами комнат, затем остальные
         var selected = new List<Candidate>();
@@ -36,17 +38,15 @@ public static class VariantSelector
 
     /// <summary>
     /// Neighbors — пары соседних комнат по типам. Соседи — это комнаты, между которыми поместится дверь:
-    /// касание углом не делает план другим. Deviation — насколько доли площадей отличаются от желаемых,
-    /// в миллионных долях.
+    /// касание углом не делает план другим. Score — удобство плана в баллах.
     /// </summary>
-    private sealed record Candidate(Plan Plan, List<(int Floor, string Type, Point Center)> Rooms, string Neighbors, long Deviation)
+    private sealed record Candidate(Plan Plan, List<(int Floor, string Type, Point Center)> Rooms, string Neighbors, int Score)
     {
         public int UnmetCount => Plan.Site?.Unmet.Count ?? 0;
 
         public static Candidate Create(Plan plan, int minSharedWallMm)
         {
             var floors = plan.Floors.Select(f => (Floor: f, Areas: AreaCalculator.CalculateArea(f).Value)).ToList();
-            var rooms = floors.SelectMany(x => x.Areas.Rooms).ToList();
             var centers = floors
                 .SelectMany(x => x.Areas.Rooms.Select(r => (x.Floor.Number, r.Room.Type, GetCenter(r.Contour))))
                 .ToList();
@@ -62,12 +62,7 @@ public static class VariantSelector
                     : $"{pair.Second.Type}-{pair.First.Type}")
                 .Order(StringComparer.Ordinal);
 
-            var total = rooms.Sum(r => r.AreaMm2);
-            var totalDesired = rooms.Sum(r => r.Room.DesiredAreaMm2);
-            var deviation = rooms.Sum(r =>
-                Math.Abs(r.AreaMm2 * Million / total - r.Room.DesiredAreaMm2 * Million / totalDesired));
-
-            return new Candidate(plan, centers, string.Join(';', neighbors), deviation);
+            return new Candidate(plan, centers, string.Join(';', neighbors), PlanScore.Create(plan).Total);
         }
 
         /// <summary>Комнаты сравниваются по типу: если две одинаковые спальни поменялись номерами, план тот же.</summary>

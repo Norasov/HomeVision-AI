@@ -14,9 +14,12 @@ public static class RoomCodes
     public const string Storage = "storage";
     public const string Wardrobe = "wardrobe";
     public const string Hall = "hall";
+    public const string Corridor = "corridor";
 
     /// <summary>Лестничная клетка. Её добавляет сервер, в справочнике такого типа нет.</summary>
     public const string Stairs = "stairs";
+
+    public static readonly IReadOnlyList<string> Kitchens = [KitchenLiving, KitchenDining, Kitchen];
 
     /// <summary>Общие комнаты: через них можно проходить в другие.</summary>
     public static readonly IReadOnlyList<string> Common = [KitchenLiving, Living, KitchenDining, Kitchen];

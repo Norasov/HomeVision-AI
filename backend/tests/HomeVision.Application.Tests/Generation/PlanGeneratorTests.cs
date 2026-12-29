@@ -99,6 +99,24 @@ public class PlanGeneratorTests
     }
 
     [Fact]
+    public void Generate_Apartment65_FirstVariantHasBedroomsBehindHallway()
+    {
+        // Arrange
+        var brief = TestBriefs.FromArea(65);
+
+        // Act
+        var plan = Generate(brief, seed: 1).Variants[0];
+
+        // Assert
+        var floor = plan.Floors[0];
+        var areas = AreaCalculator.CalculateArea(floor).Value;
+        var doors = floor.Openings.Where(o => o.Type == OpeningType.Door)
+            .Select(o => WallNeighbors.Find(areas, floor.Walls.First(w => w.Id == o.WallId)))
+            .Select(sides => string.Join('-', new[] { sides.First?.Type, sides.Second?.Type }.Order()));
+        Assert.Equal(2, doors.Count(d => d == "bedroom-hallway"));
+    }
+
+    [Fact]
     public void Generate_CustomRooms_NumbersRoomsOfSameType()
     {
         // Arrange

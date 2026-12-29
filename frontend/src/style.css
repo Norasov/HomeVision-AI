@@ -1055,6 +1055,24 @@ details[open] > * + *,
 .rooms h3 {
   margin: 14px 0 4px;
 }
+.comfort {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.comfort li {
+  display: flex;
+  gap: 8px;
+}
+.comfort svg {
+  flex: none;
+  margin-top: 3px;
+}
+.comfort .weak {
+  color: var(--muted);
+}
 .rooms .line {
   padding: 9px 0;
 }

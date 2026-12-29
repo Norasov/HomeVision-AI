@@ -14,11 +14,17 @@ public class GenerationProfile : Profile
         CreateMap<HouseBrief, ConfirmedHouseDto>();
         CreateMap<Brief, ConfirmedBriefDto>();
         CreateMap<Conflict, ConflictDto>();
+        CreateMap<PlanScore, PlanScoreDto>();
 
         // Номер варианта — его место в списке, начиная с 1
         CreateMap<GenerationRun, GenerationRunDto>()
             .ForMember(d => d.Variants, o => o.MapFrom((run, _, _, context) => run.Variants
-                .Select((plan, i) => new VariantDto { Number = i + 1, Plan = context.Mapper.Map<PlanDto>(plan) })
+                .Select((plan, i) => new VariantDto
+                {
+                    Number = i + 1,
+                    Score = context.Mapper.Map<PlanScoreDto>(PlanScore.Create(plan)),
+                    Plan = context.Mapper.Map<PlanDto>(plan)
+                })
                 .ToList()));
     }
 }

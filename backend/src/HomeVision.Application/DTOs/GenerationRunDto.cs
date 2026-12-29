@@ -25,7 +25,32 @@ public class VariantDto
     /// <summary>Номер от 1, с ним вариант сохраняют в проект.</summary>
     public int Number { get; init; }
 
+    public PlanScoreDto Score { get; init; } = new();
     public PlanDto Plan { get; init; } = new();
+}
+
+/// <summary>Удобство плана от 0 до 100 и баллы за каждую часть. Правила — раздел 7.5 ТЗ.</summary>
+public class PlanScoreDto
+{
+    public int Total { get; init; }
+
+    /// <summary>До 25: спальни и санузел выходят в прихожую или холл.</summary>
+    public int Doors { get; init; }
+
+    /// <summary>До 15: площадь окон относительно пола.</summary>
+    public int Light { get; init; }
+
+    /// <summary>До 15: нет слишком длинных комнат.</summary>
+    public int Proportions { get; init; }
+
+    /// <summary>До 15: санузлы стоят рядом с кухней и друг над другом.</summary>
+    public int Pipes { get; init; }
+
+    /// <summary>До 20: площади близки к желаемым.</summary>
+    public int Areas { get; init; }
+
+    /// <summary>До 10: мало места уходит на прихожую и коридоры.</summary>
+    public int Corridors { get; init; }
 }
 
 /// <summary>Анкета, по которой работал генератор, вместе с подставленными значениями.</summary>

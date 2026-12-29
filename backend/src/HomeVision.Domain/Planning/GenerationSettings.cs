@@ -16,6 +16,9 @@ public sealed record GenerationSettings
     /// <summary>Два плана почти одинаковы, если центры всех комнат сдвинуты меньше чем на это расстояние.</summary>
     public int MinCenterShiftMm { get; init; } = 1000;
 
+    /// <summary>На сколько баллов второй и третий вариант могут уступать лучшему.</summary>
+    public int MaxScoreGap { get; init; } = 15;
+
     public int CeilingHeightMm { get; init; } = 2800;
     public int ExternalWallMm { get; init; } = Wall.DefaultExternalThicknessMm;
     public int PartitionMm { get; init; } = Wall.DefaultPartitionThicknessMm;

@@ -24,6 +24,19 @@ public class ApartmentRunTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.True(long.TryParse(data["seed"]!.GetValue<string>(), out _));
     }
 
+    [Fact]
+    public async Task Create_Apartment65_ReturnsScoreAndBestVariantFirst()
+    {
+        // Arrange, Act
+        var data = await CreateRunAsync(new { mode = "apartment", apartment = new { totalAreaM2 = 65 } });
+
+        // Assert
+        var scores = data["variants"]!.AsArray().Select(v => v!["score"]!.AsObject()).ToList();
+        string[] parts = ["doors", "light", "proportions", "pipes", "areas", "corridors"];
+        Assert.All(scores, s => Assert.Equal(parts.Sum(p => s[p]!.GetValue<int>()), s["total"]!.GetValue<int>()));
+        Assert.Equal(scores.Max(s => s["total"]!.GetValue<int>()), scores[0]["total"]!.GetValue<int>());
+    }
+
     // ПТ-13
     [Fact]
     public async Task Create_SameSeed_ReturnsSameVariants()

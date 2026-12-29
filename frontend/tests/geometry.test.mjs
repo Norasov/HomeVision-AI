@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -79,10 +78,27 @@ for (const horizontal of [true, false])
   );
 
 test("Stairs with a door in the long side start and end at the door", () => {
-  const house = JSON.parse(
-    readFileSync(new URL("../src/ready.json", import.meta.url)),
-  ).find((v) => v.id === "pool").plan;
-  const frame = stairFrame(house.floors[0].stairs[0], house.floors[0]);
+  // Лестница 2,56 × 4 м, дверь посередине её левой длинной стены.
+  const wall = {
+      ...f.walls[0],
+      id: "W1",
+      from: "N1",
+      to: "N2",
+      thicknessMm: 150,
+    },
+    door = f.openings.find((o) => o.type === "door");
+  const frame = stairFrame(
+    { x: 9090, y: 1760, widthMm: 2560, lengthMm: 4000 },
+    {
+      ...f,
+      nodes: [
+        { id: "N1", x: 9015, y: 1685 },
+        { id: "N2", x: 9015, y: 5835 },
+      ],
+      walls: [wall],
+      openings: [{ ...door, wallId: "W1", offsetMm: 1675, widthMm: 800 }],
+    },
+  );
   assert.ok(frame.around);
   const { L, W, landing } = frame,
     at = frame.around.door;
