@@ -1,10 +1,6 @@
 # HomeVision AI
 
-public/assembly.mp4 — первые 301 кадр предоставленного пользователем video_2026-12-28_01-53-20.mp4, без аудио. Автор указан в кадре (@aibyaish). public/dusk.jpg — финальный вид из того же файла. Перед публикацией необходимо проверить разрешение на использование.
-
 Geologica — @fontsource-variable/geologica, SIL Open Font License 1.1, лицензия в public/Geologica-LICENSE.txt.
-
-public/drive.mp4 — горизонтальный монтаж первых 300 кадров того же файла @aibyaish, с изменением кадрирования по времени, без аудио. Обработка кадров локальной моделью ESRGAN Slim 2× (@upscalerjs/esrgan-slim, MIT). Экспорт 1920 × 1080, исходник 554 × 986. public/drive.jpg — широкая иллюстрация для главной, созданная с помощью ImageGen по финальному кадру.
 
 ## Интерьер и интерфейс
 - public/interior.png — фон, созданный ImageGen по выбранному пользователем изображению. design/approved-home.png — визуальный ориентир, не загружается приложением.
