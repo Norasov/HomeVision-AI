@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  roomSize,
   stairFrame,
   demo,
   pieces,
@@ -138,4 +139,20 @@ test("Stairs with a door in the long side start and end at the door", () => {
   }
   assert.equal(level, 1);
   assert.ok(Math.abs(height - 1) < 1e-9);
+});
+test("Room size is width by length, an L-shaped room has none", () => {
+  const room = (...points) => ({
+    contour: points.map(([x, y]) => ({ x, y })),
+  });
+  assert.equal(
+    roomSize(room([100, 0], [4285, 0], [4285, 3000], [100, 3000])),
+    "4,19 × 3 м",
+  );
+  assert.equal(
+    roomSize(
+      room([0, 0], [4000, 0], [4000, 2000], [2000, 2000], [2000, 3000], [0, 3000]),
+    ),
+    "",
+  );
+  for (const r of f.rooms) assert.match(roomSize(r), /^[\d,]+ × [\d,]+ м$/);
 });

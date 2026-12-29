@@ -1,7 +1,7 @@
 import { api, go, save, Action } from "./api";
 import { Card, Facts, plural } from "./Cards";
 import { initial, Preview, storeProject } from "./Create";
-import type { Plan } from "./geometry";
+import { roomSize, type Plan } from "./geometry";
 import list from "./ready.json";
 type Item = {
   id: string;
@@ -93,7 +93,10 @@ export function Ready({ id }: { id?: string }) {
               {f.rooms.map((r) => (
                 <div className="line" key={r.id}>
                   {r.name}
-                  <span>{+(r.areaMm2 / 1e6).toFixed(1)} м²</span>
+                  <span>
+                    <small>{roomSize(r)}</small>
+                    {+(r.areaMm2 / 1e6).toFixed(1)} м²
+                  </span>
                 </div>
               ))}
             </div>

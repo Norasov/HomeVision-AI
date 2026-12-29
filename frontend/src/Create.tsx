@@ -23,7 +23,7 @@ import { Tabs, Viewer } from "./Viewer";
 import { Facts, plural } from "./Cards";
 import { VoiceButton } from "./VoiceButton";
 import { scoreReasons, type Score } from "./score";
-import type { Plan } from "./geometry";
+import { roomSize, type Plan } from "./geometry";
 import {
   asWishes,
   changeCount,
@@ -1097,7 +1097,10 @@ export function Result({ run, project }: { run: any; project?: string }) {
               {f.rooms.map((r) => (
                 <div className="line" key={r.id}>
                   {r.name}
-                  <span>{+(r.areaMm2 / 1e6).toFixed(2)} м²</span>
+                  <span>
+                    <small>{roomSize(r)}</small>
+                    {+(r.areaMm2 / 1e6).toFixed(2)} м²
+                  </span>
                 </div>
               ))}
             </div>

@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import {
   bounds,
   pieces,
+  roomSize,
   type Floor,
   type Plan,
   type Point,
@@ -305,31 +306,54 @@ function Drawing({ f, labels = true }: { f: Floor; labels?: boolean }) {
         ))}
       {labels &&
         f.rooms.map((r, i) => {
-          const size = Math.min(250, ((bounds(r.contour).w - 200) * 1.6) / r.name.length),
-            at = labelAt(r, spots[i], Math.max(r.name.length * size * 0.58, 900), 560);
+          const b = bounds(r.contour),
+            fit = ((b.w - 200) * 1.6) / r.name.length,
+            size = Math.min(250, fit),
+            look = {
+              pointerEvents: "none",
+              textAnchor: "middle",
+              fontWeight: 500,
+              fill: "#2f2620",
+              stroke: "#fbf6ec",
+              strokeWidth: 90,
+              strokeLinejoin: "round",
+              style: { paintOrder: "stroke" },
+            } as const,
+            sides = roomSize(r),
+            at = labelAt(r, spots[i], Math.max(r.name.length * size * 0.58, sides.length * 105), 800);
           return (
-            <text
-              key={r.id}
-              pointerEvents="none"
-              textAnchor="middle"
-              x={at.x}
-              y={at.y - 20}
-              fontSize={size}
-              fontWeight={500}
-              fill="#2f2620"
-              stroke="#fbf6ec"
-              strokeWidth={90}
-              strokeLinejoin="round"
-              style={{ paintOrder: "stroke" }}
-            >
-              {r.name}
-              <tspan x={at.x} dy={270} fontSize={215} fontWeight={400} fill="#6b5a49">
-                {m2(r)}
-              </tspan>
-            </text>
+            <g key={r.id}>
+              {/* На карточке в телефоне видно только крупное название. */}
+              <text {...look} className="roomLabel short" x={b.x + b.w / 2} y={at.y} fontSize={Math.min(460, fit)}>
+                {r.name}
+              </text>
+              <text {...look} className="roomLabel" x={at.x} y={at.y - 180} fontSize={size}>
+                {r.name}
+                <tspan x={at.x} dy={270} fontSize={215} fontWeight={400} fill="#6b5a49">
+                  {m2(r)}
+                </tspan>
+                {sides && (
+                  <tspan x={at.x} dy={240} fontSize={190} fontWeight={400} fill="#6b5a49">
+                    {sides}
+                  </tspan>
+                )}
+              </text>
+            </g>
           );
         })}
     </>
+  );
+}
+/** Стрелка на север: он всегда сверху чертежа. */
+function North({ x, y, size }: { x: number; y: number; size: number }) {
+  return (
+    <g className="north" transform={`translate(${x} ${y}) scale(${size / 100})`} fill="#6b5a49">
+      <title>Север</title>
+      <path d="M0 -10L26 60L0 44L-26 60Z" />
+      <text y={-18} textAnchor="middle" fontSize={44}>
+        С
+      </text>
+    </g>
   );
 }
 const metres = (mm: number) => (mm / 1000).toLocaleString("ru") + " м";
@@ -368,6 +392,7 @@ export function MapView({
           </g>
         </g>
       )}
+      {!mini && !bare && <North x={x - 680} y={y - 620} size={600} />}
       {choose &&
         f.rooms.map((r) => (
           <g
@@ -505,7 +530,7 @@ export function SiteView({ plan, bare = false }: { plan: Plan; bare?: boolean })
     green = useMemo(() => planting(plan), [plan]),
     home = footprint(plan),
     car = parking(plan),
-    pad = 900,
+    pad = 1400,
     // На карточке дом в середине, а вокруг видно ближнюю часть участка.
     frame = Math.max(home.w * 1.85, home.h * 2.5);
   const looks: Record<string, [string, string]> = {
@@ -571,6 +596,7 @@ export function SiteView({ plan, bare = false }: { plan: Plan; bare?: boolean })
           <text transform={`translate(-300 ${s.lengthMm / 2}) rotate(-90)`}>{metres(s.lengthMm)}</text>
         </g>
       )}
+      {!bare && <North x={-700} y={-700} size={1200} />}
     </svg>
   );
 }

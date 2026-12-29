@@ -174,7 +174,9 @@ export function Viewer({
   return (
     <main className={"viewer " + (walk ? "walking" : "")}>
       {!o.view ? (
-        <MapView floor={f} choose={(r) => select(2, r)} />
+        <div className="planScroll">
+          <MapView floor={f} choose={(r) => select(2, r)} />
+        </div>
       ) : (
         <Suspense fallback={<div className="center">Загружаем 3D…</div>}>
           <Scene plan={plan} o={o} move={move} update={update} />

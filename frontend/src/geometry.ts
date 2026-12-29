@@ -51,6 +51,15 @@ export function bounds(points: Point[]) {
     y = Math.min(...ys);
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
+/** Ширина и длина комнаты. У комнаты с выступом одной пары размеров нет. */
+export function roomSize(r: Room) {
+  const { x, y, w, h } = bounds(r.contour),
+    m = (mm: number) =>
+      (mm / 1000).toLocaleString("ru", { maximumFractionDigits: 2 });
+  return r.contour.some((p) => p.x > x && p.x < x + w && p.y > y && p.y < y + h)
+    ? ""
+    : `${m(w)} × ${m(h)} м`;
+}
 export function inside(p: Point, poly: Point[]) {
   let c = false;
   poly.forEach((b, i) => {

@@ -119,6 +119,8 @@ try {
   await click("Продолжить");
   await click("Создать планировку");
   await p.locator(".preview").waitFor();
+  await p.locator(".preview .north").waitFor();
+  assert.match(await p.locator(".preview svg.map").innerHTML(), /\d × \d/);
   await p.setViewportSize({ width: 1280, height: 800 });
   await shot("result");
   await click("Вариант 2");
