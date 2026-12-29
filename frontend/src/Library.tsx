@@ -18,6 +18,8 @@ import {
 import { Card, Facts, plural } from "./Cards";
 import { Preview } from "./Create";
 import { ReadyCards } from "./Ready";
+import { ProjectStack } from "./ProjectStack";
+import { DeleteProjects } from "./DeleteProjects";
 import "./market-loading.css";
 const links = {
   projects: "Мои проекты",
@@ -27,7 +29,7 @@ const links = {
 };
 export function Library({ page }: { page: string }) {
   const user = session()?.user;
-  const drafts = read("drafts", {});
+  const [drafts, setDrafts] = useState(() => read("drafts", {}));
   return (
     <main className="page">
       <div className="row spread">
@@ -49,11 +51,15 @@ export function Library({ page }: { page: string }) {
         ))}
       </nav>
       {page === "projects" && Object.keys(drafts).length > 0 && (
-        <div className="cards">
-          {Object.keys(drafts).map((id) => (
-            <Draft key={id} id={id} title={drafts[id].title} mine={!!user} />
-          ))}
-        </div>
+        <ProjectStack
+          owner="drafts"
+          refreshDrafts={() => setDrafts(read("drafts", {}))}
+          items={Object.keys(drafts).map((id) => ({
+            id,
+            title: drafts[id].title,
+            card: <Draft id={id} title={drafts[id].title} mine={!!user} />,
+          }))}
+        />
       )}
       {!user ? (
         <div className="empty">
@@ -72,10 +78,13 @@ export function Library({ page }: { page: string }) {
           empty="Сохраните первый вариант из результатов генерации."
         >
           {(list) => (
-            <div className="cards">
-              {list.map((p: any) => (
-                <Card
-                  key={p.id}
+            <ProjectStack
+              key={user.id + ":" + list[0]?.id}
+              owner={user.id}
+              items={list.map((p: any) => ({
+                id: p.id,
+                title: p.title,
+                card: <Card
                   href={"#project/" + p.id}
                   path={"projects/" + p.id + "/versions/" + p.currentVersionNumber}
                   title={p.title}
@@ -84,9 +93,9 @@ export function Library({ page }: { page: string }) {
                     "Версия " + p.currentVersionNumber,
                     date(p.updatedAt),
                   ]}
-                />
-              ))}
-            </div>
+                />,
+              }))}
+            />
           )}
         </Data>
       ) : page === "published" ? (
@@ -294,19 +303,7 @@ export function Project({ p }: { p: any }) {
             >
               Переименовать
             </Action>
-            <Action
-              run={async () => {
-                if (!confirm("Удалить проект вместе со всеми версиями?"))
-                  return;
-                await api(path, undefined, "DELETE");
-                const d = read("drafts", {});
-                delete d[p.id];
-                save("drafts", d);
-                go("projects");
-              }}
-            >
-              Удалить
-            </Action>
+            <DeleteProjects projects={[p]} />
           </div>
           {session() ? (
             <details>

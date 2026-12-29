@@ -1,0 +1,130 @@
+.deleteProjects {
+  color: #a44332;
+}
+.dark .deleteProjects {
+  color: #ffab99;
+}
+.stackBar .deleteProjects {
+  padding: 10px;
+  background: transparent;
+  color: #ffbca9;
+  border-color: #ffbca94a;
+}
+.stackBar .deleteProjects:hover {
+  background: #cb61422e;
+}
+.deleteDialog {
+  color: var(--ink);
+  background: var(--paper);
+  width: min(410px, 92vw);
+  max-height: 90dvh;
+  padding: clamp(18px, 5vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 20px 80px #1c0d063b;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.deleteDialog::backdrop {
+  background: #1f170fd1;
+  backdrop-filter: blur(5px);
+}
+.deleteDialog h2 {
+  font-size: 34px;
+  margin: 0 0 14px;
+}
+.deleteDialog ul {
+  list-style: none;
+  max-height: 22dvh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  font-weight: 550;
+}
+.deleteDialog li + li {
+  margin-top: 5px;
+}
+.deleteDialog p {
+  font-size: 14px;
+  margin: 12px auto 22px;
+}
+.deleteDialog [role="alert"] {
+  color: #ab3d28;
+  margin-bottom: 0;
+}
+.dark .deleteDialog [role="alert"] {
+  color: #ffac9a;
+}
+.deleteDialog .deleteHold {
+  --held: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #d5ab6f;
+  border-radius: 40px;
+  background: #3c3025;
+  color: #ffe5b9;
+  width: 100%;
+  padding: 0;
+  transform: none;
+  font-weight: 550;
+  font-size: 15px;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.deleteHold > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 16px;
+  pointer-events: none;
+}
+.deleteHold > span:last-child {
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  color: #251b12;
+  clip-path: inset(0 calc(100% - var(--held) * 100%) 0 0);
+}
+.deleteHold svg:first-child {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transform: rotate(-90deg);
+}
+.deleteHold circle:last-child {
+  stroke-dashoffset: calc(1 - var(--held));
+}
+.deleteHold svg {
+  pointer-events: none;
+}
+.deleteDialog .deleteCancel {
+  margin-top: 12px;
+  padding: 10px 20px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+}
+.deleteCancel:hover {
+  text-decoration: underline;
+}
+@media (max-width: 420px) {
+  .projectStack .stackBar {
+    gap: 2px;
+    font-size: 12px;
+    padding-left: 8px;
+  }
+  .projectStack .stackDrop {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .projectStack .stackClear,
+  .stackBar .deleteProjects {
+    padding: 8px;
+  }
+}
