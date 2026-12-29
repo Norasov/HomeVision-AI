@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { AuthField } from "./AuthField";
 import {
   date,
   api,
@@ -32,10 +33,12 @@ export function Account({
   user?: any;
 }) {
   const [error, warn] = useState(""),
+    [ready, allowSubmit] = useState(false),
     [busy, set] = useState(false),
     [info, tell] = useState("");
   const profile = page === "profile",
     reg = page === "register",
+    feedback = reg || page === "login",
     forgot = page === "forgot",
     reset = page === "reset-password",
     external = page === "external-login";
@@ -113,6 +116,12 @@ export function Account({
           <p>{busy ? "Завершаем вход…" : ""}</p>
         ) : (
           <form
+            className={feedback ? "authFeedback" : undefined}
+            onChange={(e) => {
+              if (!feedback) return;
+              warn("");
+              allowSubmit(e.currentTarget.matches(":valid"));
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               submit(
@@ -123,7 +132,14 @@ export function Account({
               );
             }}
           >
-            {(profile || reg) && (
+            {feedback && (
+              <>
+                {reg && <AuthField name="fullName" register />}
+                <AuthField name="email" register={reg} />
+                <AuthField name="password" register={reg} />
+              </>
+            )}
+            {profile && (
               <label>
                 Имя и фамилия
                 <input
@@ -150,7 +166,7 @@ export function Account({
                   <textarea name="bio" defaultValue={user.bio} />
                 </label>
               </>
-            ) : (
+            ) : !feedback && (
               <>
                 {!reset && (
                   <label>
@@ -178,7 +194,7 @@ export function Account({
                 )}
               </>
             )}
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || (feedback && !ready)}>
               {busy
                 ? "Подождите…"
                 : profile

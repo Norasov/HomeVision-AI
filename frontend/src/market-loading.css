@@ -1,0 +1,102 @@
+/* Две строки карточек в той же сетке, что и готовые публикации. */
+.marketSkeleton {
+  container-type: inline-size;
+}
+@container (width < 1046px) {
+  .marketSkeleton > :nth-child(n + 5) {
+    display: none;
+  }
+}
+@container (width < 688px) {
+  .marketSkeleton > :nth-child(n + 3) {
+    display: none;
+  }
+}
+
+.marketSkeleton,
+.marketOffers {
+  --placeholder: #e9e3d9;
+  --glint: #fffdf899;
+}
+.dark .marketSkeleton,
+.dark .marketOffers {
+  --placeholder: #38322e;
+  --glint: #ffead61a;
+}
+.marketSkeleton .thumb,
+.marketSkeleton .placeholderLine,
+.marketOffers .thumb.waiting {
+  position: relative;
+  overflow: hidden;
+  background: var(--placeholder);
+  animation: none;
+}
+.marketSkeleton .placeholderLine {
+  height: 17px;
+  width: 58%;
+  border-radius: 5px;
+  margin: 25px 0 21px;
+}
+.marketSkeleton .placeholderLine + .placeholderLine {
+  width: 36%;
+  height: 11px;
+  margin: 0 0 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.marketSkeleton, .marketOffers) .listing:nth-child(2) {
+    --lag: 65ms;
+  }
+  :is(.marketSkeleton, .marketOffers) .listing:nth-child(3) {
+    --lag: 130ms;
+  }
+  :is(.marketSkeleton, .marketOffers) .listing:nth-child(4) {
+    --lag: 195ms;
+  }
+  :is(.marketSkeleton, .marketOffers) .listing:nth-child(5) {
+    --lag: 260ms;
+  }
+  :is(.marketSkeleton, .marketOffers) .listing:nth-child(n + 6) {
+    --lag: 325ms;
+  }
+
+  .marketSkeleton .thumb::before,
+  .marketSkeleton .placeholderLine::before,
+  .marketOffers .thumb.waiting::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 25%,
+      var(--glint),
+      transparent 75%
+    );
+    animation: market-shimmer 1.55s ease-in-out var(--lag, 0s) infinite both;
+    pointer-events: none;
+  }
+  .marketOffers .thumb .map,
+  .marketOffers .listing h2,
+  .marketOffers .facts {
+    animation: market-reveal 430ms ease-out var(--lag, 0s) backwards;
+  }
+}
+@keyframes market-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  80%,
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes market-reveal {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}

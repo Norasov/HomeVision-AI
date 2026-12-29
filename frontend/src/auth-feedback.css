@@ -1,0 +1,101 @@
+.authFeedback {
+  --valid: #238361;
+  --issue: #ab3f30;
+  --editing: #b67729;
+}
+.dark .authFeedback {
+  --valid: #68d6ac;
+  --issue: #ff9b8d;
+  --editing: var(--gold);
+}
+.feedbackBox {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.feedbackBox input {
+  padding-right: 46px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.feedbackBox input:focus {
+  outline: none;
+  border-color: var(--editing);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--editing) 21%, transparent);
+}
+.feedbackBox input:valid {
+  border-color: var(--valid);
+}
+.feedbackBox input:valid:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--valid) 19%, transparent);
+}
+.feedbackBox input[aria-invalid="true"] {
+  border-color: var(--issue);
+}
+.feedbackBox > svg {
+  position: absolute;
+  right: 14px;
+  width: 21px;
+  height: 21px;
+  pointer-events: none;
+}
+.feedbackBox .feedbackCheck {
+  border-radius: 50%;
+  padding: 4px;
+  background: var(--valid);
+  color: var(--paper);
+  stroke-width: 3;
+  animation: feedback-appear 0.28s cubic-bezier(0.2, 0.9, 0.35, 1.45);
+}
+.feedbackProgress {
+  fill: none;
+  stroke: var(--editing);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+}
+.feedbackProgress circle {
+  transition: stroke-dashoffset 0.2s;
+}
+.fieldHint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fieldHint:not(:empty) {
+  margin-top: 6px;
+}
+.feedbackError,
+.authField:has([aria-invalid="true"]) .fieldHint {
+  color: var(--issue);
+}
+.authField:has(.feedbackCheck) .fieldHint {
+  color: var(--valid);
+}
+.authFeedback .primary {
+  transition:
+    background 0.25s,
+    color 0.25s,
+    transform 0.2s;
+}
+.authFeedback .primary:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--line) 60%, var(--bg));
+  transform: none;
+}
+@keyframes feedback-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (forced-colors: active) {
+  .feedbackBox input:focus {
+    outline: 2px solid Highlight;
+  }
+}

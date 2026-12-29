@@ -98,16 +98,18 @@ export function Data({
   path,
   children,
   empty = "Здесь пока ничего нет",
+  loading = <p role="status">Загружаем…</p>,
 }: {
   path: string;
   children: (value: any) => ReactNode;
   empty?: ReactNode;
+  loading?: ReactNode;
 }) {
   const [page, set] = useState(1);
   const q = useData(
     path + (path.includes("?") ? "&" : "?") + "pageNumber=" + page,
   );
-  if (q.isPending) return <p role="status">Загружаем…</p>;
+  if (q.isPending) return loading;
   if (q.error)
     return (
       <div className="alert" role="alert">

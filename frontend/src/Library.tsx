@@ -18,6 +18,7 @@ import {
 import { Card, Facts, plural } from "./Cards";
 import { Preview } from "./Create";
 import { ReadyCards } from "./Ready";
+import "./market-loading.css";
 const links = {
   projects: "Мои проекты",
   published: "Публикации",
@@ -377,6 +378,19 @@ function Publish({ listing, projectId, versionNumber, title }: any) {
 }
 const price = (l: any) =>
   l.price ? l.price.toLocaleString("ru") + " " + l.currency : "Бесплатно";
+function MarketSkeleton() {
+  return (
+    <div className="cards marketSkeleton" role="status" aria-label="Загружаем проекты">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div className="listing" key={i} aria-hidden="true">
+          <div className="thumb" />
+          <div className="placeholderLine" />
+          <div className="placeholderLine" />
+        </div>
+      ))}
+    </div>
+  );
+}
 export function Market() {
   const [filters, set] = useState<Record<string, string>>({}),
     [query, search] = useState("");
@@ -484,10 +498,11 @@ export function Market() {
       <Data
         key={path}
         path={path}
+        loading={<MarketSkeleton />}
         empty="По этим параметрам пока нет проектов. Попробуйте сбросить фильтры."
       >
         {(list) => (
-          <div className="cards">
+          <div className="cards marketOffers">
             {list.map((l: any) => (
               <Offer key={l.id} l={l} />
             ))}

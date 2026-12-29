@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Menu, Sun, Moon, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { ThemeSwitch } from "./ThemeSwitch";
 import "@fontsource-variable/geologica";
 import "@fontsource/cormorant-garamond/cyrillic-500.css";
 import "@fontsource/cormorant-garamond/cyrillic-500-italic.css";
@@ -168,16 +169,13 @@ function App() {
           {!home && <a href="#create">Создать</a>}
         </nav>
         <div className="right">
-          <button
-            className="icon"
-            aria-label="Сменить тему"
-            onClick={() => {
+          <ThemeSwitch
+            dark={dark}
+            change={() => {
               theme(!dark);
               save("dark", !dark);
             }}
-          >
-            {dark ? <Moon /> : <Sun />}
-          </button>
+          />
           <a className="sign" href={user ? "#profile" : "#login"}>
             {user ? "Профиль" : "Войти"}
           </a>
