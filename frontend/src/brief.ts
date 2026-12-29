@@ -67,16 +67,26 @@ export function changeCount<R extends Wish>(
     : rooms.filter((_, n) => n !== i);
 }
 type Size = {
-  areaM2?: number | null;
+  /** Пустая строка — поле площади очищено, но ещё не заполнено. */
+  areaM2?: number | null | "";
   totalAreaM2?: number | null;
   widthMm?: number | null;
   lengthMm?: number | null;
 };
+/** Задана площадь или обе стороны. */
+export const hasSize = (part: Size) =>
+  !!(
+    part.areaM2 ||
+    part.totalAreaM2 ||
+    (part.widthMm && part.lengthMm)
+  );
 /** Сервер принимает либо площадь, либо стороны. Отправляется то, что видно в форме: площадь, если она есть. */
 export const oneSize = <T extends Size>(part: T): T =>
   part.areaM2 || part.totalAreaM2
     ? { ...part, widthMm: null, lengthMm: null }
-    : part;
+    : "areaM2" in part
+      ? { ...part, areaM2: null }
+      : part;
 /** Анкета помощника поверх текущей. Размер, который он не назвал, остаётся таким, как в форме. */
 export function mergeBrief(form: any, brief: any) {
   const given: any = Object.fromEntries(
@@ -84,17 +94,21 @@ export function mergeBrief(form: any, brief: any) {
   );
   for (const k of ["apartment", "site", "house"]) {
     const part: Size | undefined = given[k];
-    if (
-      !part ||
-      part.areaM2 ||
-      part.totalAreaM2 ||
-      (part.widthMm && part.lengthMm)
-    )
-      continue;
+    if (!part || hasSize(part)) continue;
     given[k] = { ...part };
     for (const size of ["areaM2", "totalAreaM2", "widthMm", "lengthMm"])
       if (form[k]?.[size] !== undefined) given[k][size] = form[k][size];
   }
+  // «Санузел внизу и санузел наверху» помощник иногда записывает как два без этажа, и оба могут оказаться внизу.
+  if (given.mode === "house" && (given.house || form.house)?.floors > 1)
+    given.rooms = given.rooms?.flatMap((r: Wish) =>
+      r.type === "bathroom" && !r.floor && r.count > 1
+        ? [
+            { ...r, count: Math.ceil(r.count / 2), floor: 1 },
+            { ...r, count: Math.floor(r.count / 2), floor: 2 },
+          ]
+        : [r],
+    );
   // Без прихожей квартиру не построить, а люди о ней в сообщении не пишут.
   const rooms: Wish[] = given.rooms || [];
   given.rooms =
@@ -104,4 +118,24 @@ export function mergeBrief(form: any, brief: any) {
       ? changeCount(rooms, "hallway", 1)
       : rooms;
   return given;
+}
+/** Те же постройки, но по возможности. null — на участке ничего не просили, сад помещается всегда. */
+export function asWishes(outdoor: any) {
+  const objects = Object.entries<any>(outdoor || {}).filter(
+    ([k, v]) => v && k !== "garden" && v.value !== 0,
+  );
+  return objects.length
+    ? Object.fromEntries(
+        objects.map(([k, v]) => [k, { ...v, required: false }]),
+      )
+    : null;
+}
+/** Стороны комнаты в метрах. Серверу уходит только площадь: форму комнаты выбирает генератор. */
+type Sides = { width?: number; length?: number };
+export const roomArea = ({ width, length }: Sides) =>
+  width && length ? Math.round(width * length * 10) / 10 : null;
+/** Сохранённые стороны, если площадь с тех пор не изменили другим способом. */
+export function roomSides(sides: Sides = {}, area?: number | null): Sides {
+  const own = roomArea(sides);
+  return own && own !== area ? {} : sides;
 }

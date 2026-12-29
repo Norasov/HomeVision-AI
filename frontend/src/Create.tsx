@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { sketch } from "./sketch";
+import { Sketch } from "./DraftPanel";
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,6 +10,7 @@ import {
   House,
   Minus,
   Plus,
+  SlidersHorizontal,
   Sparkles,
   Trees,
   Umbrella,
@@ -18,12 +21,17 @@ import { api, go, save, read, Action, useData, Data, session } from "./api";
 import { MapView, SiteView } from "./PlanDrawing";
 import { Tabs, Viewer } from "./Viewer";
 import { Facts, plural } from "./Cards";
+import { VoiceButton } from "./VoiceButton";
 import { scoreReasons, type Score } from "./score";
 import type { Plan } from "./geometry";
 import {
+  asWishes,
   changeCount,
+  hasSize,
   mergeBrief,
   oneSize,
+  roomArea,
+  roomSides,
   roomsProblem,
   usualFloor,
 } from "./brief";
@@ -51,6 +59,12 @@ export const initial = {
   outdoor: {},
   rooms: [],
   seed: "",
+};
+const yard: Record<string, string> = {
+  garage: "гараж",
+  canopy: "навес",
+  pool: "бассейн",
+  terrace: "терраса",
 };
 const steps = ["Пространство", "Комнаты", "Пожелания"];
 function Stepper({
@@ -101,9 +115,37 @@ const changeable: Record<string, string> = {
   "apartment.lengthMm": "длину квартиры",
   "apartment.windowSides": "стороны с окнами",
 };
+/** Запрос на генерацию по анкете. */
+function prepare(form: any) {
+  const house = form.mode === "house",
+    space = form[house ? "house" : "apartment"],
+    two = house && space.floors > 1;
+  // Этаж имеет смысл только в двухэтажном доме: после смены анкеты он мог остаться от прежней.
+  const rooms = form.rooms.map((r: any) => ({
+    ...r,
+    floor: two ? r.floor || usualFloor(r.type) : null,
+  }));
+  const body = {
+    mode: house ? "house" : "apartment",
+    ...(house
+      ? {
+          site: oneSize(form.site),
+          house: oneSize(space),
+          outdoor: form.outdoor,
+        }
+      : { apartment: oneSize(space) }),
+    residents: form.residents,
+    rooms: rooms.length ? rooms : undefined,
+    seed: form.seed || undefined,
+  };
+  return { house, space, rooms, body };
+}
 export function Create({ project }: { project?: string }) {
   const [form, setForm] = useState<any>(() => read("form", initial)),
     [step, next] = useState(0),
+    [assistant, showAssistant] = useState(false),
+    [sending, setSending] = useState(false),
+    [listening, listen] = useState(false),
     [chosen, choose] = useState(""),
     [text, write] = useState(read("message", "") as string),
     [agree, allow] = useState(false),
@@ -146,9 +188,14 @@ export function Create({ project }: { project?: string }) {
       .reduce((n: number, r: any) => n + r.count, 0);
   }
   function wishes(k: string) {
-    const r = first(k);
+    const r = first(k),
+      { width, length } = roomSides(form.sides?.[k], r?.desiredAreaM2),
+      size =
+        width && length
+          ? `${width} × ${length} м`
+          : r?.desiredAreaM2 && r.desiredAreaM2 + " м²";
     return [
-      r?.desiredAreaM2 && r.desiredAreaM2 + " м²",
+      r && (size || "Указать размеры"),
       r && !r.required && "по возможности",
       two && total(k, null) > 0 && total(k, null) + " на любом этаже",
     ]
@@ -167,21 +214,35 @@ export function Create({ project }: { project?: string }) {
       rooms: list.map((r: any) => (r.type === chosen ? { ...r, ...v } : r)),
     });
   }
-  // Этаж имеет смысл только в двухэтажном доме: после смены анкеты он мог остаться от прежней.
-  const rooms = two ? list : list.map((r: any) => ({ ...r, floor: null }));
-  const body = {
-    mode: field,
-    ...(house
-      ? {
-          site: oneSize(form.site),
-          house: oneSize(space),
-          outdoor: form.outdoor,
-        }
-      : { apartment: oneSize(space) }),
-    residents: form.residents,
-    rooms: rooms.length ? rooms : undefined,
-    seed: form.seed || undefined,
-  };
+  /** Меняет одну сторону выбранной комнаты и пересчитывает её площадь. */
+  function resize(side: "width" | "length", value: number) {
+    const sides = {
+        ...roomSides(form.sides?.[chosen], first(chosen).desiredAreaM2),
+        [side]: value,
+      },
+      area = roomArea(sides);
+    patch({
+      sides: { ...form.sides, [chosen]: sides },
+      ...(area && {
+        rooms: list.map((r: any) =>
+          r.type === chosen ? { ...r, desiredAreaM2: area } : r,
+        ),
+      }),
+    });
+  }
+  const { rooms, body } = prepare(form);
+  const draft = sketch(
+    space,
+    rooms,
+    Object.fromEntries(
+      (rt.data?.data ?? []).map(
+        (r: { code: string; defaultAreaMm2: number }) => [
+          r.code,
+          r.defaultAreaMm2 / 1e6,
+        ],
+      ),
+    ),
+  );
   function highlight(k: string) {
     return issues.some((e) =>
       e.canChange?.some((s: string) =>
@@ -208,6 +269,11 @@ export function Create({ project }: { project?: string }) {
       </label>
     );
   }
+  function compose(message: string) {
+    write(message);
+    save("message", message);
+  }
+  /** Возвращает новую анкету. Если помощник её не составил, а только спросил, — ничего. */
   async function send() {
     const a = await api("assistant/messages", {
       message: text,
@@ -220,19 +286,33 @@ export function Create({ project }: { project?: string }) {
       [a.question, ...(a.problems || [])].filter(Boolean).join(" ") ||
         "Анкета обновлена",
     ]);
-    if (a.brief) {
-      const v = a.brief;
-      patch({
+    write("");
+    save("message", "");
+    report([]);
+    if (!a.brief) return;
+    const v = a.brief,
+      filled = {
+        ...form,
         ...mergeBrief(form, v),
         mode: v.mode?.toLowerCase() || field,
         seed: v.seed || "",
-      });
-      next(0);
-    }
-    write("");
-    save("message", "");
+      };
+    patch(filled);
+    next(0);
+    return filled;
   }
-  async function generate() {
+  function open(run: any) {
+    sessionStorage.setItem("run." + run.id, JSON.stringify(run));
+    go("result/" + run.id + (project ? "/" + project : ""));
+  }
+  async function generate(from = form) {
+    const { house, space, rooms, body } = prepare(from);
+    // Кнопки шагов позволяют уйти с первого шага, не заполнив размеры.
+    if (!hasSize(space) || (house && !hasSize(from.site))) {
+      report([{ message: "Заполните размеры." }]);
+      next(0);
+      return;
+    }
     const problem = roomsProblem(rooms, house, space.floors || 1);
     if (problem) {
       report([{ message: problem }]);
@@ -244,43 +324,166 @@ export function Create({ project }: { project?: string }) {
     try {
       const result = await api("runs", body);
       if (!result.variants?.length) {
+        // Сервер не говорит, что помешало. Если без строгих требований к двору план есть, то дело в участке.
+        const wishes = house && !result.conflicts?.length && asWishes(from.outdoor);
+        const run = wishes && (await api("runs", { ...body, outdoor: wishes }));
+        if (run && run.variants?.length) {
+          const unmet = run.variants[0].plan.site?.unmet || [];
+          if (!unmet.length) return open(run);
+          report([
+            {
+              message:
+                "На участке не хватает места. Вместе с домом не помещается: " +
+                unmet.map((k: string) => yard[k] || k).join(", ") +
+                ". Увеличьте участок, уменьшите дом или уберите лишнее на шаге «Пожелания».",
+              run,
+            },
+          ]);
+          next(0);
+          return;
+        }
         report(
           result.conflicts?.length
             ? result.conflicts
             : [
                 {
-                  message:
-                    house
-                      ? "Комнаты не поместились. Увеличьте площадь дома или уберите комнату с того этажа, где их больше."
-                      : "Комнаты не поместились. Увеличьте площадь квартиры или уберите одну комнату.",
+                  message: house
+                    ? "Комнаты не поместились. Увеличьте площадь дома или уберите комнату с того этажа, где их больше."
+                    : "Комнаты не поместились. Увеличьте площадь квартиры или уберите одну комнату.",
                 },
               ],
         );
         next(0);
         return;
       }
-      sessionStorage.setItem("run." + result.id, JSON.stringify(result));
-      go("result/" + result.id + (project ? "/" + project : ""));
+      open(result);
     } catch (e) {
       report([{ message: (e as Error).message }]);
     } finally {
       pending(false);
     }
   }
+  const alerts = issues.map((e, i) => (
+    <p className="alert" key={i}>
+      {e.message}{" "}
+      {e.canChange?.length > 0 &&
+        "Можно изменить: " +
+          e.canChange.map((k: string) => changeable[k] || k).join(", ") +
+          "."}
+      {e.run && (
+        <button type="button" onClick={() => open(e.run)}>
+          Открыть план без этого
+        </button>
+      )}
+    </p>
+  ));
+  const details = total(chosen) > 0 && (
+    <fieldset className="details" key="details">
+      <legend>{names[chosen]}</legend>
+      <div className="pair">
+        {(
+          [
+            ["width", "Ширина, м"],
+            ["length", "Длина, м"],
+          ] as const
+        ).map(([side, label]) => (
+          <label key={side}>
+            {label}
+            <input
+              placeholder="Авто"
+              type="number"
+              min="1"
+              max="50"
+              step=".01"
+              value={
+                roomSides(
+                  form.sides?.[chosen],
+                  first(chosen).desiredAreaM2,
+                )[side] || ""
+              }
+              onChange={(e) => resize(side, +e.target.value)}
+            />
+          </label>
+        ))}
+      </div>
+      <label>
+        Площадь каждой, м²
+        <input
+          placeholder="Авто"
+          type="number"
+          min="1"
+          max="300"
+          step=".1"
+          value={first(chosen).desiredAreaM2 || ""}
+          onChange={(e) =>
+            detail({ desiredAreaM2: +e.target.value || null })
+          }
+        />
+      </label>
+      <small>
+        Генератор старается сохранить площадь, стороны комнаты в
+        плане могут отличаться.
+      </small>
+      {two && !usualFloor(chosen) && (
+        <div className="any">
+          На любом этаже
+          <Stepper
+            name={names[chosen] + ", любой этаж"}
+            value={total(chosen, null)}
+            max={15}
+            change={(d) => count(chosen, d, null)}
+          />
+        </div>
+      )}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={first(chosen).required}
+          onChange={(e) => detail({ required: e.target.checked })}
+        />
+        Обязательная
+      </label>
+    </fieldset>
+  );
   return (
     <main className="page">
-      <div className="split">
-        <section>
-          <small>Новая планировка · Шаг {step + 1} из 3</small>
+      <div className="split builder">
+        <div>
+          <small>
+            Новая планировка{!assistant && ` · Шаг ${step + 1} из 3`}
+          </small>
           <h1>
-            {["Что создаём?", "Какие нужны комнаты?", "Последние детали"][step]}
+            {assistant
+              ? "Опишите свой дом"
+              : ["Что создаём?", "Какие нужны комнаты?", "Последние детали"][
+                  step
+                ]}
           </h1>
-          {step === 0 && (
-            <p>
-              Не хочется заполнять анкету?{" "}
-              <a href="#ready">Выберите готовый проект</a>
-            </p>
-          )}
+          <div className="method">
+            <button
+              disabled={sending}
+              aria-pressed={!assistant}
+              onClick={() => showAssistant(false)}
+            >
+              <SlidersHorizontal />
+              Вручную
+            </button>
+            <button
+              disabled={busy}
+              aria-pressed={assistant}
+              onClick={() => showAssistant(true)}
+            >
+              <Sparkles />
+              ИИ-помощник
+            </button>
+          </div>
+        </div>
+        <Sketch
+          plan={draft}
+          names={{ ...types, ...names, stairs: "Лестница" }}
+          automatic={!rooms.length}
+        />
+        <section hidden={assistant}>
           <div className="steps">
             {steps.map((a, i) => (
               <button key={a} aria-pressed={step === i} onClick={() => next(i)}>
@@ -288,15 +491,7 @@ export function Create({ project }: { project?: string }) {
               </button>
             ))}
           </div>
-          {issues.map((e, i) => (
-            <p className="alert" key={i}>
-              {e.message}{" "}
-              {e.canChange?.length > 0 &&
-                "Можно изменить: " +
-                  e.canChange.map((k: string) => changeable[k] || k).join(", ") +
-                  "."}
-            </p>
-          ))}
+          {alerts}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -383,17 +578,29 @@ export function Create({ project }: { project?: string }) {
                         <option value={2}>Два этажа: первый и второй</option>
                       </select>
                     </label>
-                    {form.site.areaM2 ? (
-                      <label>
-                        Площадь участка, м²
-                        <input
-                          type="number"
-                          value={form.site.areaM2}
-                          onChange={(e) =>
-                            group("site", { areaM2: +e.target.value })
-                          }
-                        />
-                      </label>
+                    {form.site.areaM2 || form.site.areaM2 === "" ? (
+                      <>
+                        <label>
+                          Площадь участка, м²
+                          <input
+                            type="number"
+                            min={100}
+                            max={5000}
+                            step="any"
+                            required
+                            value={form.site.areaM2}
+                            onChange={(e) =>
+                              group("site", { areaM2: +e.target.value || "" })
+                            }
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => group("site", { areaM2: null })}
+                        >
+                          Указать ширину и длину
+                        </button>
+                      </>
                     ) : (
                       <div className="pair">
                         {dim("site", "widthMm", "Ширина участка")}
@@ -464,9 +671,9 @@ export function Create({ project }: { project?: string }) {
               <div className={highlight("room")}>
                 <p>
                   {!form.rooms.length
-                    ? "Можно ничего не выбирать: тогда набор комнат подберёт сервер."
+                    ? "Добавьте комнаты кнопкой «+», у каждой можно указать ширину и длину. Если оставить список пустым, комнаты подберутся автоматически."
                     : roomsProblem(rooms, house, space.floors || 1) ||
-                      "Нажмите на название выбранной комнаты, чтобы задать площадь." +
+                      "Нажмите «Указать размеры», чтобы задать ширину и длину комнаты." +
                         (two
                           ? " Прихожую, холл и лестницу сервер добавит сам."
                           : "")}
@@ -483,7 +690,7 @@ export function Create({ project }: { project?: string }) {
                     .filter(
                       (k) => house || total(k) || !/^(corridor|hall)$/.test(k),
                     )
-                    .map((k) => (
+                    .map((k) => [
                       <div
                         key={k}
                         className={
@@ -517,47 +724,10 @@ export function Create({ project }: { project?: string }) {
                             />
                           ),
                         )}
-                      </div>
-                    ))}
+                      </div>,
+                      chosen === k && details,
+                    ])}
                 </div>
-                {total(chosen) > 0 && (
-                  <fieldset className="details">
-                    <legend>{names[chosen]}</legend>
-                    <label>
-                      Площадь каждой, м²
-                      <input
-                        placeholder="Авто"
-                        type="number"
-                        min="1"
-                        max="300"
-                        step=".1"
-                        value={first(chosen).desiredAreaM2 || ""}
-                        onChange={(e) =>
-                          detail({ desiredAreaM2: +e.target.value || null })
-                        }
-                      />
-                    </label>
-                    {two && !usualFloor(chosen) && (
-                      <div className="any">
-                        На любом этаже
-                        <Stepper
-                          name={names[chosen] + ", любой этаж"}
-                          value={total(chosen, null)}
-                          max={15}
-                          change={(d) => count(chosen, d, null)}
-                        />
-                      </div>
-                    )}
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={first(chosen).required}
-                        onChange={(e) => detail({ required: e.target.checked })}
-                      />
-                      Обязательная
-                    </label>
-                  </fieldset>
-                )}
                 {form.rooms.length > 0 && (
                   <button
                     type="button"
@@ -681,40 +851,86 @@ export function Create({ project }: { project?: string }) {
               </button>
             </div>
           </form>
-        </section>
-        <aside className="assistant">
-          <div className="cover" />
-          <h2>
-            <Sparkles /> Помощник
-          </h2>
-          <p>Опишите будущий дом своими словами. Помощник заполнит анкету.</p>
-          {chat.map((s, i) => (
-            <p key={i}>
-              <b>{i % 2 ? "Помощник" : "Вы"}</b> · {s}
+          {step === 0 && (
+            <p>
+              <a href="#ready">Выберите готовый проект →</a>
             </p>
-          ))}
-          <textarea
-            maxLength={2000}
-            value={text}
-            placeholder="Например, квартира 75 м² с кухней-гостиной и двумя спальнями"
-            onChange={(e) => {
-              write(e.target.value);
-              save("message", e.target.value);
-            }}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={agree}
-              onChange={(e) => allow(e.target.checked)}
+          )}
+        </section>
+        {assistant && (
+          <aside className="assistant">
+            <p>
+              Скажите или напишите площадь, комнаты и что нужно на участке:
+              гараж, бассейн, террасу. Помощник заполнит анкету и сразу построит
+              план.
+            </p>
+            <div aria-live="polite">
+              {chat
+                .slice()
+                .reverse()
+                .map((s, i) => (
+                  <p key={chat.length - i}>
+                    <b>{i % 2 ? "Вы" : "Помощник"}</b> · {s}
+                  </p>
+                ))}
+            </div>
+            <div role="alert">{alerts}</div>
+            <textarea
+              disabled={sending}
+              aria-label="Пожелания к планировке"
+              maxLength={2000}
+              value={text}
+              placeholder="Например, квартира 75 м² с кухней-гостиной и двумя спальнями"
+              readOnly={listening}
+              onChange={(e) => compose(e.target.value)}
             />
-            Разрешаю передать текст и анкету в Google Gemini
-          </label>
-          <Action disabled={!agree || !text.trim()} run={send}>
-            Заполнить анкету
-          </Action>
-          <a href="#demo">Посмотреть пример квартиры →</a>
-        </aside>
+            <VoiceButton
+              text={text}
+              disabled={sending}
+              change={compose}
+              listen={listen}
+            />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={agree}
+                disabled={sending}
+                onChange={(e) => allow(e.target.checked)}
+              />
+              Разрешаю передать текст и анкету в Google Gemini
+            </label>
+            <Action
+              className="primary"
+              disabled={!agree || !text.trim() || listening || sending}
+              run={async () => {
+                setSending(true);
+                try {
+                  const filled = await send();
+                  if (filled) await generate(filled);
+                } finally {
+                  setSending(false);
+                }
+              }}
+            >
+              Построить план
+            </Action>
+            <Action
+              disabled={!agree || !text.trim() || listening || sending}
+              run={() => {
+                setSending(true);
+                return send().finally(() => setSending(false));
+              }}
+            >
+              Заполнить анкету
+            </Action>
+            {chat.length > 0 && (
+              <button disabled={sending} onClick={() => showAssistant(false)}>
+                Проверить анкету <ArrowRight />
+              </button>
+            )}
+            <a href="#demo">Посмотреть пример квартиры →</a>
+          </aside>
+        )}
       </div>
     </main>
   );

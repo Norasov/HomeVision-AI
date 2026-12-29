@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changeCount, mergeBrief, oneSize, roomsProblem, usualFloor } from "../src/brief.ts";
+import {
+  asWishes,
+  hasSize, changeCount, mergeBrief, oneSize, roomArea, roomSides, roomsProblem, usualFloor } from "../src/brief.ts";
 const room = (type, floor, count = 1) => ({ type, floor, count });
 test("Incomplete room lists are explained before the request", () => {
   assert.equal(roomsProblem([], true, 2), "");
@@ -90,6 +92,15 @@ test("The assistant's sizes never leave the form unusable", () => {
     lengthMm: null,
   });
   assert.deepEqual(oneSize(form.site), form.site);
+  // Очищенное поле площади — не ноль метров, а «не указано»: сервер отклонял 0 вместе со сторонами.
+  for (const areaM2 of [0, ""])
+    assert.deepEqual(oneSize({ ...form.site, areaM2 }), {
+      ...form.site,
+      areaM2: null,
+    });
+  assert.equal(hasSize(form.site), true);
+  assert.equal(hasSize({ areaM2: 600 }), true);
+  assert.equal(hasSize({ areaM2: "", widthMm: 20000, lengthMm: 0 }), false);
 });
 test("An apartment from the assistant always gets a hallway", () => {
   const rooms = [room("kitchenLiving")],
@@ -100,4 +111,53 @@ test("An apartment from the assistant always gets a hallway", () => {
   ]);
   assert.deepEqual(types({ mode: "house", rooms }), ["kitchenLiving"]);
   assert.deepEqual(types({ mode: "apartment" }), []);
+});
+test("Yard objects can be asked for as wishes", () => {
+  assert.deepEqual(
+    asWishes({
+      garageSpaces: { value: 1, required: true },
+      canopySpaces: { value: 0, required: true },
+      pool: { required: true },
+      terrace: null,
+    }),
+    {
+      garageSpaces: { value: 1, required: false },
+      pool: { required: false },
+    },
+  );
+  // Просить нечего — значит, двор ни при чём.
+  assert.equal(asWishes({ terrace: null, garden: { required: true } }), null);
+  assert.equal(asWishes(undefined), null);
+});
+test("A room can be described by its sides", () => {
+  assert.equal(roomArea({ width: 4, length: 5 }), 20);
+  // Поле площади принимает десятые.
+  assert.equal(roomArea({ width: 3.25, length: 4.15 }), 13.5);
+  assert.equal(roomArea({ width: 4 }), null);
+  assert.equal(roomArea({ width: 4, length: 0 }), null);
+  const sides = { width: 4, length: 5 };
+  assert.deepEqual(roomSides(sides, 20), sides);
+  // Площадь поменял помощник или сам человек — старые стороны ей уже не соответствуют.
+  assert.deepEqual(roomSides(sides, 18), {});
+  assert.deepEqual(roomSides({ width: 4 }, 18), { width: 4 });
+  assert.deepEqual(roomSides(undefined, 18), {});
+});
+test("Bathrooms without a floor are shared between the floors", () => {
+  const merge = (floors, ...rooms) =>
+    mergeBrief(
+      { mode: "house", house: { totalAreaM2: 160, floors: 1 } },
+      { mode: "house", house: { totalAreaM2: 200, floors }, rooms },
+    ).rooms;
+  const bath = (count, floor) => ({ type: "bathroom", count, floor });
+  // «Внизу санузел, наверху санузел» помощник иногда записывает как два санузла без этажа.
+  assert.deepEqual(merge(2, bath(2, null)), [bath(1, 1), bath(1, 2)]);
+  assert.deepEqual(merge(2, bath(3, null)), [bath(2, 1), bath(1, 2)]);
+  // Названный этаж, единственный санузел и одноэтажный дом не меняются.
+  for (const [floors, room] of [
+    [2, bath(2, 1)],
+    [2, bath(1, null)],
+    [1, bath(2, null)],
+    [2, { type: "bedroom", count: 2, floor: null }],
+  ])
+    assert.deepEqual(merge(floors, room), [room]);
 });
