@@ -4,22 +4,16 @@ import { useEffect, useMemo } from "react";
 import * as T from "three";
 import { bounds, pieces, type Floor, type Plan } from "../geometry";
 import { Boxes, type Solid } from "./Boxes";
+import type { Look } from "../appearance";
+import type { RoofType } from "../roof";
+import { GarageFacade, Glow } from "./Facade";
 import { Gable } from "./Gable";
 import { Model } from "./Interior";
 import { lights } from "./light";
-import type { Materials } from "./materials";
+import { finish, type Materials } from "./materials";
 import { Opening, Walls } from "./Shell";
 import { entrance, parking, pathway, planting, terraceSet } from "./site";
 type Piece = ReturnType<typeof pieces>[number];
-/** Светящийся плафон на улице. */
-function Glow({ list, on, kit }: { list: Solid[]; on: number; kit: Materials }) {
-  const m = kit.get("matte", {
-    color: "#fff1d8",
-    emissive: new T.Color("#ffb766"),
-    emissiveIntensity: 0.1 + on * 7,
-  });
-  return <Boxes list={list} m={m} cast={false} />;
-}
 /** Наружный вид одного этажа, когда внутрь не заглядывают. */
 export function FacadeFloor({
   f,
@@ -27,7 +21,9 @@ export function FacadeFloor({
   lamp,
   slab,
   hollow = false,
+  look,
 }: {
+  look?: Look;
   f: Floor;
   kit: Materials;
   lamp: number;
@@ -51,7 +47,7 @@ export function FacadeFloor({
   });
   return (
     <>
-      <Walls f={f} kit={kit} cut={false} cap={false} mid={mid} />
+      <Walls f={f} kit={kit} cut={false} cap={false} mid={mid} bare={!!look} />
       {!hollow && (
       <Boxes
         m={inner}
@@ -70,21 +66,26 @@ export function FacadeFloor({
           spots={[]}
           curtains
           glow={lamp * 0.55 + 0.03}
+          look={look}
         />
       ))}
-      {slab > 0 && <Slab f={f} kit={kit} slab={slab} />}
+      {slab > 0 && <Slab f={f} kit={kit} slab={slab} bare={!!look} />}
     </>
   );
 }
 /** Торец перекрытия: светлая полоса стены и тёмный пояс поверх неё. */
-export function Slab({ f, kit, slab }: { f: Floor; kit: Materials; slab: number }) {
+export function Slab({ f, kit, slab, bare = false }: {
+  f: Floor; kit: Materials; slab: number;
+  /** Без пояса: наружную отделку рисует Facade. */
+  bare?: boolean;
+}) {
   const b = bounds(f.nodes),
     x = (b.x + b.w / 2) / 1000,
     z = (b.y + b.h / 2) / 1000,
     w = b.w / 1000,
     d = b.h / 1000,
     y = f.heightMm / 1000 + slab / 2,
-    t = 0.3;
+    t = (f.walls.find(w => w.isExternal)?.thicknessMm ?? 300) / 1000;
   // Наружный край плиты по периметру стен и тонкий пояс, который выступает из фасада.
   const ring = (out: number, wide: number, h: number): Solid[] => [
     [x, y, z - d / 2 - out + wide / 2, w + out * 2, h, wide],
@@ -94,12 +95,14 @@ export function Slab({ f, kit, slab }: { f: Floor; kit: Materials; slab: number 
   ];
   return (
     <>
-      <Boxes m={kit.get("facade")} list={ring(0.148, t - 0.004, slab)} />
-      <Boxes m={kit.get("dark", { color: "#3a332d", roughness: 0.55 })} list={ring(0.23, 0.12, 0.16)} />
+      <Boxes m={kit.get(bare ? "plaster" : "facade")} list={ring(t / 2 - 0.002, t - 0.004, slab)} />
+      {!bare && (
+        <Boxes m={kit.get("dark", { color: "#3a332d", roughness: 0.55 })} list={ring(t / 2 + 0.08, 0.12, 0.16)} />
+      )}
     </>
   );
 }
-/** Рейки, цоколь, козырёк и свет на фасаде. */
+/** Рейки, цоколь, козырёк и свет на фасаде прежнего вида. */
 export function Cladding({
   plan,
   level,
@@ -476,8 +479,8 @@ function Garage({ w, d, kit, lamp }: { w: number; d: number; kit: Materials; lam
     </group>
   );
 }
-function Canopy({ w, d, kit, lamp }: { w: number; d: number; kit: Materials; lamp: number }) {
-  const metal = kit.get("dark", { color: "#3a332d", roughness: 0.55 }),
+function Canopy({ w, d, kit, lamp, look }: { w: number; d: number; kit: Materials; lamp: number; look?: Look }) {
+  const metal = kit.get("dark", { color: look?.frame ?? "#3a332d", roughness: 0.55 }),
     n = Math.floor(d / 0.32);
   return (
     <group>
@@ -494,7 +497,7 @@ function Canopy({ w, d, kit, lamp }: { w: number; d: number; kit: Materials; lam
         ]}
       />
       <Boxes
-        m={kit.get("walnut")}
+        m={look ? finish(kit, look.accent) : kit.get("walnut")}
         along="x"
         list={Array.from({ length: n }, (_, i): Solid => [0, 2.6, -d / 2 + ((i + 0.5) * d) / n, w - 0.3, 0.09, 0.06])}
       />
@@ -511,7 +514,13 @@ function Terrace({ w, d, kit }: { w: number; d: number; kit: Materials }) {
   );
 }
 /** Участок в метрах, начало координат — его левый верхний угол. */
-export function Site({ plan, kit, mode, walk }: { plan: Plan; kit: Materials; mode: number; walk: boolean }) {
+export function Site({ plan, kit, mode, walk, look, roof, bright = true }: {
+  plan: Plan; kit: Materials; mode: number; walk: boolean;
+  /** Отделка дома: гараж и навес её повторяют. */
+  look?: Look;
+  roof?: { type: RoofType; rise: number };
+  bright?: boolean;
+}) {
   const s = plan.site!,
     W = s.widthMm / 1000,
     D = s.lengthMm / 1000,
@@ -608,9 +617,14 @@ export function Site({ plan, kit, mode, walk }: { plan: Plan; kit: Materials; mo
                 ))}
               </>
             ) : /garage/i.test(o.type) ? (
-              <Garage w={w} d={d} kit={kit} lamp={lamp} />
+              look && roof ? (
+                <GarageFacade garage={o} site={s} look={look} roof={roof} kit={kit} lamp={lamp} bright={bright}
+                  high={s.houseOffset.x > o.x ? "east" : "west"} />
+              ) : (
+                <Garage w={w} d={d} kit={kit} lamp={lamp} />
+              )
             ) : /canopy/i.test(o.type) ? (
-              <Canopy w={w} d={d} kit={kit} lamp={lamp} />
+              <Canopy w={w} d={d} kit={kit} lamp={lamp} look={look} />
             ) : /terrace/i.test(o.type) ? (
               <group position-y={0.09}>
                 <Terrace w={w} d={d} kit={kit} />

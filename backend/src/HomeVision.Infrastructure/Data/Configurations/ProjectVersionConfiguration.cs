@@ -12,6 +12,7 @@ public class ProjectVersionConfiguration : IEntityTypeConfiguration<ProjectVersi
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.ProjectId, x.Number }).IsUnique();
         entity.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+        entity.Property(x => x.IsDerivedFromListing).HasDefaultValue(false);    // старый сервер при откате этот столбец не заполнит
 
         entity.HasOne(x => x.Project)
               .WithMany(p => p.Versions)

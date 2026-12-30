@@ -68,6 +68,13 @@ public class ProjectsController(IProjectService projectService) : ApiControllerB
         Guid id, [FromHeader(Name = DraftKeyHeader)] string? draftKey, AddProjectVersionDto dto, CancellationToken cancellationToken) =>
         ToResponse(await projectService.AddVersionAsync(id, GetAccess(draftKey), dto, cancellationToken));
 
+    /// <summary>Сохраняет новую версию с тем же планом и другим оформлением дома. null возвращает прежний вид.</summary>
+    [HttpPost("{id:guid}/appearance-versions")]
+    [EnableRateLimiting(WebApiRegistration.SavePolicy)]
+    public async Task<ActionResult<GenericResponse<ProjectDto>>> AddAppearanceVersion(
+        Guid id, [FromHeader(Name = DraftKeyHeader)] string? draftKey, AddAppearanceVersionDto dto, CancellationToken cancellationToken) =>
+        ToResponse(await projectService.AddAppearanceVersionAsync(id, GetAccess(draftKey), dto, cancellationToken));
+
     /// <summary>Забирает черновик в кабинет. Старый ключ после этого не действует.</summary>
     [HttpPost("{id:guid}/claim")]
     [Authorize]

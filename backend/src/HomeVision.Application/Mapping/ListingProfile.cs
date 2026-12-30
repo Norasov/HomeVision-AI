@@ -15,6 +15,8 @@ public class ListingProfile : Profile
             .IncludeMembers(s => s.Listing)
             .ForMember(d => d.AuthorName, o => o.MapFrom(s => s.Profile!.DisplayName));
         CreateMap<Listing, ListingDto>(MemberList.None)
-            .ForMember(d => d.Tags, o => o.MapFrom(s => s.Tags.Select(t => t.Name).Order()));
+            .ForMember(d => d.Tags, o => o.MapFrom(s => s.Tags.Select(t => t.Name).Order()))
+            .ForMember(d => d.StyleId, o => o.MapFrom(s => s.Appearance!.StyleId))
+            .ForMember(d => d.VariantId, o => o.MapFrom(s => s.Appearance!.VariantId));
     }
 }

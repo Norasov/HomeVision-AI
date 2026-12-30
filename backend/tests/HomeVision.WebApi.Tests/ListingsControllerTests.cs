@@ -357,6 +357,76 @@ public class ListingsControllerTests(ProjectApiFactory factory) : IClassFixture<
         }
     }
 
+    // ПТ-79: перекрашенная копия остаётся чужой работой, в том числе ветка от первой версии
+    [Fact]
+    public async Task Publish_RepaintedCopy_IsRejectedUntilOwnRun()
+    {
+        // Arrange
+        var author = await factory.CreateUserClientAsync();
+        var user = await factory.CreateUserClientAsync();
+        var projectId = await factory.CreateHouseProjectAsync(author, TestAppearance.Modern());
+        var published = await PublishVersionAsync(author, projectId, 1);
+        var listingId = MarketplaceClient.GetId(await JsonAssert.GenericResponseAsync(published, HttpStatusCode.Created));
+        var copied = await user.PostAsync($"{Listings}/{listingId}/copy", null);
+        var copyId = MarketplaceClient.GetId(await JsonAssert.GenericResponseAsync(copied, HttpStatusCode.Created));
+        await RepaintAsync(user, copyId, sourceVersionNumber: 1, revision: 1, TestAppearance.Brick());
+        await RepaintAsync(user, copyId, sourceVersionNumber: 2, revision: 2, appearance: null);
+        await RepaintAsync(user, copyId, sourceVersionNumber: 1, revision: 3, TestAppearance.Brick());
+        var runId = (await factory.GetHouseRunAsync())["id"]!.GetValue<Guid>();
+        var own = await user.PostAsJsonAsync(
+            $"/api/v1/projects/{copyId}/versions", new { runId, variantNumber = 1, revision = 4, appearance = TestAppearance.Brick() });
+        await JsonAssert.GenericResponseAsync(own, HttpStatusCode.Created);
+        await RepaintAsync(user, copyId, sourceVersionNumber: 5, revision: 5, TestAppearance.Modern());
+        await author.DeleteAsync($"{Listings}/{listingId}");    // запрет не зависит от исходной публикации
+
+        // Act, Assert
+        for (var number = 1; number <= 4; number++)
+            await JsonAssert.GenericResponseAsync(await PublishVersionAsync(user, copyId, number), HttpStatusCode.BadRequest);
+        await JsonAssert.GenericResponseAsync(await PublishVersionAsync(user, copyId, 5), HttpStatusCode.Created);
+        await JsonAssert.GenericResponseAsync(await PublishVersionAsync(user, copyId, 6), HttpStatusCode.Created);
+    }
+
+    // ПТ-77
+    [Fact]
+    public Task Publish_ThenRepaintProject_ListingKeepsFirstLook() => CheckListingKeepsLookAsync(factory);
+
+    /// <summary>Публикация не меняется вместе с проектом. RedisDownTests проверяет то же без Redis.</summary>
+    internal static async Task CheckListingKeepsLookAsync(ProjectApiFactory factory)
+    {
+        // Arrange
+        var author = await factory.CreateUserClientAsync();
+        var guest = factory.CreateClient();
+        var projectId = await factory.CreateHouseProjectAsync(author, TestAppearance.Modern());
+        var tag = $"пт77-{Guid.NewGuid():N}"[..30];
+        var published = (await JsonAssert.GenericResponseAsync(
+            await PublishVersionAsync(author, projectId, 1, tag), HttpStatusCode.Created))["data"]!;
+        var id = published["id"]!.GetValue<Guid>();
+
+        // Act
+        await RepaintAsync(author, projectId, sourceVersionNumber: 1, revision: 1, TestAppearance.Brick());
+
+        // Assert: второе чтение — из кэша
+        Assert.True(JsonNode.DeepEquals(TestAppearance.Modern(), published["appearance"]));
+        for (var i = 0; i < 2; i++)
+        {
+            var listing = (await JsonAssert.GenericResponseAsync(await guest.GetAsync($"{Listings}/{id}"), HttpStatusCode.OK))["data"]!;
+            Assert.True(JsonNode.DeepEquals(TestAppearance.Modern(), listing["appearance"]), listing["appearance"]?.ToJsonString());
+            var item = Assert.Single(await GetDataAsync(guest, $"{Listings}?tag={Uri.EscapeDataString(tag)}"))!;
+            Assert.Equal(("modern", "white"), (item["styleId"]!.GetValue<string>(), item["variantId"]!.GetValue<string>()));
+            Assert.Null(item["plan"]);
+        }
+    }
+
+    private static Task<HttpResponseMessage> PublishVersionAsync(HttpClient client, Guid projectId, int versionNumber, params string[] tags) =>
+        client.PostAsJsonAsync(Listings, new { projectId, versionNumber, title = "Дом", tags });
+
+    private static async Task RepaintAsync(HttpClient client, Guid id, int sourceVersionNumber, int revision, JsonNode? appearance)
+    {
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/projects/{id}/appearance-versions", new { sourceVersionNumber, revision, appearance });
+        await JsonAssert.GenericResponseAsync(response, HttpStatusCode.Created);
+    }
+
     private static async Task<JsonArray> GetDataAsync(HttpClient client, string url) =>
         (await JsonAssert.GenericResponseAsync(await client.GetAsync(url), HttpStatusCode.OK))["data"]!.AsArray();
 }

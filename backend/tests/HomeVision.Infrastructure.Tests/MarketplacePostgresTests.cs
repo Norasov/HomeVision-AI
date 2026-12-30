@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using HomeVision.Application.DTOs;
+using HomeVision.Application.Services;
 using HomeVision.Domain.Entities;
 using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Identity;
 using HomeVision.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HomeVision.Infrastructure.Tests;
 
@@ -19,12 +21,13 @@ public class MarketplacePostgresTests(PostgresDatabase database) : IClassFixture
         var author = new AppUser();
         var tag = CreateTag();
         var listing = CreateListing(author, tag);
+        listing.Appearance = TestLooks.Create();
         await SaveAsync(author, listing);
         await using var context = database.CreateContext();
         await context.Database.ExecuteSqlAsync($"""
-            INSERT INTO listings (id, author_id, title, description, terms, price, currency, status, plan, mode, total_area_m2,
+            INSERT INTO listings (id, author_id, title, description, terms, price, currency, status, plan, appearance, mode, total_area_m2,
                                   width_mm, length_mm, floors, bedrooms, has_garage, has_pool, created_at)
-            SELECT gen_random_uuid(), author_id, 'Дом ' || n, description, terms, price, currency, status, plan, mode, 50 + n % 300,
+            SELECT gen_random_uuid(), author_id, 'Дом ' || n, description, terms, price, currency, status, plan, appearance, mode, 50 + n % 300,
                    width_mm, length_mm, floors, bedrooms, n % 2 = 0, has_pool, created_at - n * interval '1 minute'
             FROM listings, generate_series(1, 9999) n
             WHERE id = {listing.Id}
@@ -51,6 +54,7 @@ public class MarketplacePostgresTests(PostgresDatabase database) : IClassFixture
         Assert.Equal((10_000, 50), (last.TotalRecords, last.Data!.Count));
         Assert.All(filtered.Data!, l => Assert.True(l is { HasGarage: true, TotalAreaM2: <= 200, Mode: PlanMode.House }));
         Assert.NotEmpty(filtered.Data!);
+        Assert.All(last.Data!, l => Assert.Equal(("brick", "red"), (l.StyleId, l.VariantId)));
         Assert.InRange(lastTime, TimeSpan.Zero, TimeSpan.FromSeconds(1));
         Assert.InRange(filteredTime, TimeSpan.Zero, TimeSpan.FromSeconds(1));
     }
@@ -161,6 +165,33 @@ public class MarketplacePostgresTests(PostgresDatabase database) : IClassFixture
         // Assert
         await using var context = database.CreateContext();
         Assert.Null((await context.ProjectVersions.SingleAsync(v => v.ProjectId == project.Id)).Brief);
+    }
+
+    // ПТ-78: копия берёт план и оформление из публикации и помнит, что она копия
+    [PostgresFact]
+    public async Task Copy_ListingWithAppearance_KeepsLookAndOrigin()
+    {
+        // Arrange
+        var (author, buyer) = (new AppUser(), new AppUser());
+        var listing = CreateListing(author, CreateTag());
+        listing.Appearance = TestLooks.Create();
+        await SaveAsync(author, buyer, listing);
+        await using var context = database.CreateContext();
+        var service = new AccessRequestService(
+            new ListingRepository(context), new AccessRequestRepository(context), new ProjectRepository(context),
+            NullLogger<AccessRequestService>.Instance);
+
+        // Act
+        var response = await service.CopyAsync(listing.Id, buyer.Id, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(201, response.Code);
+        await using var reading = database.CreateContext();
+        var version = await reading.ProjectVersions.SingleAsync(v => v.ProjectId == response.Data!.Id);
+        Assert.Equal((TestLooks.Create(), true, null), (version.Appearance, version.IsDerivedFromListing, version.Brief));
+        PlanAssert.Equal(listing.Plan, version.Plan);
+        var saved = (await new ListingRepository(reading).FindWithAuthorAsync(listing.Id, CancellationToken.None))!.Listing;
+        Assert.Equal(TestLooks.Create(), saved.Appearance);
     }
 
     private async Task SaveAsync(params object[] entities)

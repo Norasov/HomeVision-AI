@@ -45,6 +45,13 @@ internal static class MarketplaceClient
         return GetId(await JsonAssert.GenericResponseAsync(response, HttpStatusCode.Created));
     }
 
+    public static async Task<Guid> CreateHouseProjectAsync(this ProjectApiFactory factory, HttpClient client, JsonNode? appearance)
+    {
+        var runId = (await factory.GetHouseRunAsync())["id"]!.GetValue<Guid>();
+        var response = await client.PostAsJsonAsync("/api/v1/projects", new { title = "Дом", runId, variantNumber = 1, appearance });
+        return GetId(await JsonAssert.GenericResponseAsync(response, HttpStatusCode.Created));
+    }
+
     public static async Task<Guid> PublishAsync(this ProjectApiFactory factory, HttpClient client, string title = "Публикация", params string[] tags)
     {
         var projectId = await factory.CreateProjectAsync(client);

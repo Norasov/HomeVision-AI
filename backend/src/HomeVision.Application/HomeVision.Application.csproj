@@ -8,6 +8,11 @@
     <PackageReference Include="AutoMapper" Version="17.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Каталог оформления лежит внутри сборки: отдельный файл при публикации не нужен -->
+    <EmbeddedResource Include="Appearance\catalog.v1.json" LogicalName="catalog.v1.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

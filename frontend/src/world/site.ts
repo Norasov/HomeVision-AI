@@ -1,4 +1,5 @@
 import { bounds, pieces, type Plan, type Point, type Rect } from "../geometry.ts";
+import { facadeSides } from "../facade.ts";
 /** Габариты внедорожника с запасом на двери, мм. */
 const car = { w: 2500, l: 4800 };
 type Area = { x: number; y: number; w: number; h: number };
@@ -31,6 +32,15 @@ export function frontDoor(plan: Plan) {
     west: (p: Point) => p.x < b.x + b.w * 0.1,
     east: (p: Point) => p.x > b.x + b.w * 0.9,
   }[plan.site?.entranceSide || ""];
+  if (doors.length > 1) {
+    const floor = plan.floors[0];
+    const hall = floor.rooms.find(r => r.type === "hallway");
+    const sides = facadeSides(floor);
+    const main = hall && doors.find(p => sides.some(s =>
+      s.roomId === hall.id && s.openings.some(o => o.id === p.id)
+    ));
+    if (main) return main;
+  }
   return (facing && doors.find(facing)) || doors[0];
 }
 /** Вход: середина наружной двери и сторона, в которую она выходит. */
@@ -281,4 +291,34 @@ export function planting(plan: Plan) {
     }
   }
   return { trees, shrubs };
+}
+/** Свободное место перед входной дверью до ближайшей постройки или границы участка, мм. */
+export function aheadOf(plan: Plan, side = 1100) {
+  const door = frontDoor(plan),
+    e = entrance(plan),
+    s = plan.site;
+  if (!door || !e || !s) return Infinity;
+  const half = (door.horizontal ? door.d : door.w) / 2;
+  const gaps = [e.dx > 0 ? s.widthMm - e.x : e.dx < 0 ? e.x : e.dy > 0 ? s.lengthMm - e.y : e.y];
+  for (const o of s.objects) {
+    if (/garden|driveway/i.test(o.type)) continue;
+    const across = e.dx ? [o.y - e.y, o.y + o.lengthMm - e.y] : [o.x - e.x, o.x + o.widthMm - e.x];
+    if (across[0] > side || across[1] < -side) continue;
+    const gap = e.dx > 0 ? o.x - e.x : e.dx < 0 ? e.x - o.x - o.widthMm : e.dy > 0 ? o.y - e.y : e.y - o.y - o.lengthMm;
+    if (gap + (e.dx ? o.widthMm : o.lengthMm) > half) gaps.push(Math.max(half, gap));
+  }
+  return Math.min(...gaps) - half;
+}
+
+/** Вылет от оси двери в мм. Оставляем место для двух ступеней и проход шириной с дверь. */
+export function porchLayout(plan: Plan) {
+  const e = entrance(plan), door = frontDoor(plan), s = plan.site;
+  if (!e || !door || !s) return;
+  const wall = (door.horizontal ? door.d : door.w) / 2;
+  const side = e.dx ? Math.min(e.y, s.lengthMm - e.y) : Math.min(e.x, s.widthMm - e.x);
+  const half = Math.min(e.width / 2 + 900, side);
+  const depth = Math.min(1875 - wall, aheadOf(plan, half));
+  if (half < e.width / 2 || depth < 600) return;
+  const lower = wall + depth, upper = lower - Math.min(325, Math.floor(depth / 2));
+  return { e, wall, lower, upper, half, pots: upper >= 1000 && half >= e.width / 2 + 850 };
 }

@@ -94,6 +94,10 @@ public class ListingListItemDto
     public bool HasPool { get; init; }
     public DateTime CreatedAt { get; init; }
     public List<string> Tags { get; init; } = [];
+
+    /// <summary>Стиль и вариант дома. Пустые — прежний вид.</summary>
+    public string? StyleId { get; init; }
+    public string? VariantId { get; init; }
 }
 
 /// <summary>Публикация целиком. Лежит в общем кэше, поэтому полей для конкретного пользователя здесь нет (К-04).</summary>
@@ -104,4 +108,5 @@ public class ListingDto : ListingListItemDto
     public string Description { get; init; } = "";
     public string Terms { get; init; } = "";
     public PlanDto Plan { get; init; } = new();
+    public AppearanceDto? Appearance { get; init; }
 }

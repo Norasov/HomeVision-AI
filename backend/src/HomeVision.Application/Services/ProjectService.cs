@@ -3,6 +3,7 @@ using HomeVision.Application.DTOs;
 using HomeVision.Application.Interfaces;
 using HomeVision.Application.Responses;
 using HomeVision.Domain.Entities;
+using HomeVision.Domain.Planning;
 using Microsoft.Extensions.Logging;
 
 namespace HomeVision.Application.Services;
@@ -29,15 +30,21 @@ public interface IProjectService
     Task<GenericResponse<ProjectVersionDto>> GetVersionAsync(Guid id, int number, ProjectAccess access, CancellationToken cancellationToken);
 
     Task<GenericResponse<ProjectDto>> AddVersionAsync(Guid id, ProjectAccess access, AddProjectVersionDto dto, CancellationToken cancellationToken);
+
+    /// <summary>Новая версия с планом выбранной версии и другим оформлением. Запуск генератора не нужен.</summary>
+    Task<GenericResponse<ProjectDto>> AddAppearanceVersionAsync(
+        Guid id, ProjectAccess access, AddAppearanceVersionDto dto, CancellationToken cancellationToken);
 }
 
 /// <summary>Проекты гостя и пользователя: доступ, версии, перенос черновика и защита от одновременных правок.</summary>
 public class ProjectService(
-    IProjectRepository projects, IGenerationRunRepository runs, IMapper mapper, ILogger<ProjectService> logger) : IProjectService
+    IProjectRepository projects, IGenerationRunRepository runs, AppearanceCatalog catalog, IMapper mapper,
+    ILogger<ProjectService> logger) : IProjectService
 {
     public async Task<GenericResponse<CreatedProjectDto>> CreateAsync(CreateProjectDto dto, string? userId, CancellationToken cancellationToken)
     {
-        var (version, code, error) = await CreateVersionAsync(dto.RunId!.Value, dto.VariantNumber!.Value, number: 1, userId, cancellationToken);
+        var (version, code, error) = await CreateVersionAsync(
+            dto.RunId!.Value, dto.VariantNumber!.Value, dto.Appearance, number: 1, userId, cancellationToken);
         if (version is null)
             return GenericResponse<CreatedProjectDto>.Fail(code, error);
 
@@ -125,7 +132,7 @@ public class ProjectService(
 
         return await projects.FindVersionAsync(id, number, cancellationToken) is { } version
             ? GenericResponse<ProjectVersionDto>.Ok(mapper.Map<ProjectVersionDto>(version))
-            : GenericResponse<ProjectVersionDto>.Fail(404, "Версия не найдена.");
+            : GenericResponse<ProjectVersionDto>.Fail(404, VersionNotFoundMessage);
     }
 
     public async Task<GenericResponse<ProjectDto>> AddVersionAsync(
@@ -138,14 +145,39 @@ public class ProjectService(
             return Outdated();
 
         var (version, code, error) = await CreateVersionAsync(
-            dto.RunId!.Value, dto.VariantNumber!.Value, project.CurrentVersionNumber + 1, access.UserId, cancellationToken);
-        if (version is null)
-            return GenericResponse<ProjectDto>.Fail(code, error);
+            dto.RunId!.Value, dto.VariantNumber!.Value, dto.Appearance, project.CurrentVersionNumber + 1, access.UserId, cancellationToken);
+        return version is null
+            ? GenericResponse<ProjectDto>.Fail(code, error)
+            : await SaveVersionAsync(project, version, cancellationToken);
+    }
 
-        project.Versions.Add(version);
-        project.CurrentVersionNumber = version.Number;
-        project.Mode = version.Plan.Mode;
-        return await SaveChangesAsync(project, code: 201, cancellationToken);
+    public async Task<GenericResponse<ProjectDto>> AddAppearanceVersionAsync(
+        Guid id, ProjectAccess access, AddAppearanceVersionDto dto, CancellationToken cancellationToken)
+    {
+        var project = await FindProjectAsync(id, access, cancellationToken);
+        if (project is null)
+            return NotFound<ProjectDto>();
+        if (project.Revision != dto.Revision)
+            return Outdated();
+        if (await projects.FindVersionAsync(id, dto.SourceVersionNumber!.Value, cancellationToken) is not { } source)
+            return GenericResponse<ProjectDto>.Fail(404, VersionNotFoundMessage);
+
+        var appearance = dto.Appearance is null ? null : catalog.Validate(dto.Appearance, source.Plan);
+        if (appearance is { IsValid: false })
+            return GenericResponse<ProjectDto>.Fail(400, appearance.Violation!.Message);
+
+        // Меняется только оформление. Происхождение плана наследуется, поэтому перекрашенная копия остаётся копией
+        var version = new ProjectVersion
+        {
+            RunId = source.RunId,
+            Number = project.CurrentVersionNumber + 1,
+            Brief = source.Brief,
+            Plan = source.Plan,
+            Appearance = appearance?.Value,
+            IsDerivedFromListing = source.IsDerivedFromListing,
+            SchemaVersion = source.SchemaVersion
+        };
+        return await SaveVersionAsync(project, version, cancellationToken);
     }
 
     /// <summary>
@@ -170,7 +202,7 @@ public class ProjectService(
 
     /// <summary>Копирует анкету и план из запуска: после удаления запуска версия не изменится (ПТ-16).</summary>
     private async Task<(ProjectVersion? Version, int Code, string Error)> CreateVersionAsync(
-        Guid runId, int variantNumber, int number, string? userId, CancellationToken cancellationToken)
+        Guid runId, int variantNumber, AppearanceDto? appearanceDto, int number, string? userId, CancellationToken cancellationToken)
     {
         var run = await runs.FindAsync(runId, cancellationToken);
         if (run is null || !run.IsVisibleTo(userId))
@@ -178,15 +210,29 @@ public class ProjectService(
         if (variantNumber < 1 || variantNumber > run.Variants.Count)
             return (null, 400, $"В запуске нет варианта {variantNumber}.");
 
+        var plan = run.Variants[variantNumber - 1];
+        var appearance = appearanceDto is null ? null : catalog.Validate(appearanceDto, plan);
+        if (appearance is { IsValid: false })
+            return (null, 400, appearance.Violation!.Message);
+
         var version = new ProjectVersion
         {
             RunId = run.Id,
             Number = number,
             Brief = run.Brief,
-            Plan = run.Variants[variantNumber - 1],
+            Plan = plan,
+            Appearance = appearance?.Value,
             SchemaVersion = PlanDto.CurrentSchemaVersion
         };
         return (version, 0, "");
+    }
+
+    private Task<GenericResponse<ProjectDto>> SaveVersionAsync(Project project, ProjectVersion version, CancellationToken cancellationToken)
+    {
+        project.Versions.Add(version);
+        project.CurrentVersionNumber = version.Number;
+        project.Mode = version.Plan.Mode;
+        return SaveChangesAsync(project, code: 201, cancellationToken);
     }
 
     private async Task<GenericResponse<ProjectDto>> SaveChangesAsync(Project project, int code, CancellationToken cancellationToken)
@@ -204,9 +250,11 @@ public class ProjectService(
             ?? throw new InvalidOperationException($"Project {project.Id} has no version {project.CurrentVersionNumber}.");
         var dto = mapper.Map<ProjectDto>(project);
         dto.Plan = mapper.Map<PlanDto>(version.Plan);
+        dto.Appearance = mapper.Map<AppearanceDto?>(version.Appearance);
         return dto;
     }
 
+    private const string VersionNotFoundMessage = "Версия не найдена.";
     private const string OutdatedMessage = "Проект уже изменён. Откройте его заново и повторите.";
 
     private static GenericResponse<T> NotFound<T>() => GenericResponse<T>.Fail(404, "Проект не найден.");

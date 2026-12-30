@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using HomeVision.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static HomeVision.WebApi.Tests.MarketplaceClient;
 
 namespace HomeVision.WebApi.Tests;
@@ -152,6 +155,37 @@ public class AccessRequestTests(ProjectApiFactory factory) : IClassFixture<Proje
         await JsonAssert.GenericResponseAsync(unknownBuyer, HttpStatusCode.NotFound);
         await JsonAssert.GenericResponseAsync(empty, HttpStatusCode.BadRequest);
         await JsonAssert.GenericResponseAsync(await CopyAsync(buyer, id), HttpStatusCode.Forbidden);
+    }
+
+    // ПТ-78
+    [Fact]
+    public async Task Copy_PaidHouse_KeepsLookAndHasNoBrief()
+    {
+        // Arrange
+        var author = await factory.CreateVerifiedAuthorAsync();
+        var buyer = await factory.CreateUserClientAsync();
+        var projectId = await factory.CreateHouseProjectAsync(author, TestAppearance.Brick());
+        var published = await author.PostAsJsonAsync(Listings, new { projectId, versionNumber = 1, title = "Дом" });
+        var id = MarketplaceClient.GetId(await JsonAssert.GenericResponseAsync(published, HttpStatusCode.Created));
+        var priced = await author.PutAsJsonAsync($"{Listings}/{id}/price", new { price = 100, currency = "USD" });
+        await JsonAssert.GenericResponseAsync(priced, HttpStatusCode.OK);
+        await RequestAsync(buyer, id);
+        var early = await CopyAsync(buyer, id);
+        await DecideAsync(author, id, buyer, isApproved: true);
+
+        // Act
+        var copied = await CopyAsync(buyer, id);
+
+        // Assert
+        await JsonAssert.GenericResponseAsync(early, HttpStatusCode.Forbidden);
+        var copyId = MarketplaceClient.GetId(await JsonAssert.GenericResponseAsync(copied, HttpStatusCode.Created));
+        var response = await buyer.GetAsync($"/api/v1/projects/{copyId}");
+        var copy = (await JsonAssert.GenericResponseAsync(response, HttpStatusCode.OK))["data"]!;
+        Assert.Equal((await GetListingAsync(id))["plan"]!.ToJsonString(), copy["plan"]!.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(TestAppearance.Brick(), copy["appearance"]), copy["appearance"]?.ToJsonString());
+        using var scope = factory.Services.CreateScope();
+        var version = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ProjectVersions.SingleAsync(v => v.ProjectId == copyId);
+        Assert.Null(version.Brief);
     }
 
     private async Task<JsonNode> GetListingAsync(Guid id) =>

@@ -1,5 +1,6 @@
 using HomeVision.Application.DTOs;
 using HomeVision.Application.Responses;
+using HomeVision.Domain.Planning;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -7,6 +8,12 @@ namespace HomeVision.Infrastructure.Data;
 
 internal static class QueryExtensions
 {
+    // Обращение appearance.StyleId прямо в запросе Npgsql превращает в appearance->>'StyleId', а в JSON ключ
+    // записан как styleId, и ответ был бы пустым. Метод он не переводит, поэтому столбец читает конвертер
+    public static string? GetStyleId(Appearance? appearance) => appearance?.StyleId;
+
+    public static string? GetVariantId(Appearance? appearance) => appearance?.VariantId;
+
     /// <summary>Считает записи и читает одну страницу. Тип IOrderedQueryable не даёт забыть сортировку (API-16).</summary>
     public static async Task<PagedResponse<List<T>>> ToPagedResponseAsync<T>(
         this IOrderedQueryable<T> query, PageQuery page, CancellationToken cancellationToken)

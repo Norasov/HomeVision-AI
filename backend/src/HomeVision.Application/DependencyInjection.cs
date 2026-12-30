@@ -31,6 +31,8 @@ public static class DependencyInjection
         services.AddScoped<IListingService, ListingService>();
         services.AddScoped<IAccessRequestService, AccessRequestService>();
 
+        services.AddSingleton<AppearanceCatalog>();
+
         // У генератора, стратегий и проверок нет состояния, поэтому один экземпляр на приложение
         services.AddSingleton(generationSettings);
         services.AddSingleton<IPlanGenerator, PlanGenerator>();

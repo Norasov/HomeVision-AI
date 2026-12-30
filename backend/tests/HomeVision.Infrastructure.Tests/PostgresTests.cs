@@ -1,4 +1,7 @@
+using AutoMapper;
 using HomeVision.Application.DTOs;
+using HomeVision.Application.Mapping;
+using HomeVision.Application.Services;
 using HomeVision.Domain.Entities;
 using HomeVision.Domain.Planning;
 using HomeVision.Infrastructure.Data;
@@ -6,6 +9,7 @@ using HomeVision.Infrastructure.Identity;
 using HomeVision.Infrastructure.Jobs;
 using HomeVision.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace HomeVision.Infrastructure.Tests;
@@ -224,6 +228,95 @@ public class PostgresTests(PostgresDatabase database) : IClassFixture<PostgresDa
         await using var context = database.CreateContext();
         Assert.Equal(2, await context.ProjectVersions.CountAsync(v => v.ProjectId == project.Id));
         Assert.Equal(2, (await context.Projects.SingleAsync(p => p.Id == project.Id)).Revision);
+    }
+
+    [PostgresFact]
+    public async Task SaveVersion_WithAndWithoutAppearance_StoresJsonbOrNull()
+    {
+        // Arrange
+        var user = new AppUser();
+        var project = CreateProject();
+        (project.OwnerId, project.CurrentVersionNumber) = (user.Id, 2);
+        var painted = CreateVersion(number: 2);
+        (painted.Appearance, painted.IsDerivedFromListing) = (TestLooks.Create(), true);
+        project.Versions.Add(painted);
+        await SaveAsync(user, project);
+        await using var context = database.CreateContext();
+        var repository = new ProjectRepository(context);
+
+        // Act
+        var versions = await context.ProjectVersions.Where(v => v.ProjectId == project.Id).OrderBy(v => v.Number).ToListAsync();
+        var stored = await context.Database.SqlQuery<string>($"""
+            SELECT coalesce(appearance->>'styleId' || ' ' || (appearance->>'risePer1000'), 'NULL') AS "Value"
+            FROM project_versions WHERE project_id = {project.Id} ORDER BY number
+            """).ToListAsync();
+        var list = await repository.GetVersionsAsync(project.Id, new PageQuery(), CancellationToken.None);
+        var mine = await repository.GetPageAsync(user.Id, new ProjectQuery(), CancellationToken.None);
+
+        // Assert
+        Assert.Equal([null, TestLooks.Create()], versions.Select(v => v.Appearance));
+        Assert.Equal([false, true], versions.Select(v => v.IsDerivedFromListing));
+        Assert.Equal(["NULL", "brick 800"], stored);
+        Assert.Equal([("brick", "red"), (null, null)], list.Data!.Select(v => (v.StyleId, v.VariantId)));
+        var item = Assert.Single(mine.Data!);
+        Assert.Equal(("brick", "red"), (item.StyleId, item.VariantId));
+    }
+
+    // ПТ-80: запись из будущей версии каталога читается, а не ломает проект
+    [PostgresFact]
+    public async Task FindVersion_UnknownCatalog_ReturnsStoredCodes()
+    {
+        // Arrange
+        var project = CreateProject();
+        await SaveAsync(project);
+        await using var context = database.CreateContext();
+        await context.Database.ExecuteSqlAsync($$"""
+            UPDATE project_versions SET appearance = '{"schemaVersion": 2, "catalogVersion": 7, "styleId": "gothic", "tower": 3}'::jsonb
+            WHERE project_id = {{project.Id}}
+            """);
+
+        // Act
+        var version = (await new ProjectRepository(context).FindVersionAsync(project.Id, 1, CancellationToken.None))!;
+
+        // Assert
+        Assert.Equal((7, "gothic", null), (version.Appearance!.CatalogVersion, version.Appearance.StyleId, version.Appearance.VariantId));
+        PlanAssert.Equal(ControlApartment.Create(), version.Plan);
+    }
+
+    // ПТ-74, если оба запроса прочитали проект одновременно: сохраняется ровно одно оформление
+    [PostgresFact]
+    public async Task AddAppearanceVersion_ManyAtOnce_SavesOne()
+    {
+        // Arrange
+        var user = new AppUser();
+        var project = CreateProject();
+        project.OwnerId = user.Id;
+        project.Versions[0].Appearance = TestLooks.Create();
+        project.Versions[0].Run = CreateRun();
+        await SaveAsync(user, project);
+        await using (var context = database.CreateContext())
+            await context.GenerationRuns.Where(r => r.Id == project.Versions[0].Run!.Id).ExecuteDeleteAsync();    // ПТ-73
+
+        // Act
+        var codes = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(ResetAsync)));
+
+        // Assert
+        Assert.Equal([201, 409, 409, 409, 409], codes.Order());
+        await using var reading = database.CreateContext();
+        var versions = await reading.ProjectVersions.Where(v => v.ProjectId == project.Id).OrderBy(v => v.Number).ToListAsync();
+        Assert.Equal([TestLooks.Create(), null], versions.Select(v => v.Appearance));
+        Assert.Equal((2, 2), (versions.Count, (await reading.Projects.SingleAsync(p => p.Id == project.Id)).Revision));
+
+        async Task<int> ResetAsync()
+        {
+            await using var context = database.CreateContext();
+            var mapper = new MapperConfiguration(c => c.AddMaps(typeof(ProjectProfile).Assembly), NullLoggerFactory.Instance).CreateMapper();
+            var service = new ProjectService(
+                new ProjectRepository(context), new GenerationRunRepository(context), new AppearanceCatalog(), mapper,
+                NullLogger<ProjectService>.Instance);
+            var dto = new AddAppearanceVersionDto { SourceVersionNumber = 1, Revision = 1, Appearance = null };
+            return (await service.AddAppearanceVersionAsync(project.Id, new ProjectAccess(user.Id, null), dto, CancellationToken.None)).Code;
+        }
     }
 
     // InMemory сравнивает строки сам, а здесь регистр кириллицы меняет lower() в PostgreSQL

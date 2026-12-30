@@ -230,6 +230,10 @@ namespace HomeVision.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Appearance")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("appearance");
+
                     b.Property<string>("AuthorId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -390,6 +394,10 @@ namespace HomeVision.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Appearance")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("appearance");
+
                     b.Property<string>("Brief")
                         .HasColumnType("jsonb")
                         .HasColumnName("brief");
@@ -399,6 +407,12 @@ namespace HomeVision.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("IsDerivedFromListing")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_derived_from_listing");
 
                     b.Property<int>("Number")
                         .HasColumnType("integer")

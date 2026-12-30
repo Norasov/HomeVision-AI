@@ -30,8 +30,11 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
         if (query.Mode is not null)
             projects = projects.Where(p => p.Mode == query.Mode);
 
-        return projects
-            .Select(p => new ProjectListItemDto
+        // План версии в запрос не попадает, только короткое оформление
+        var items =
+            from p in projects
+            let appearance = p.Versions.Where(v => v.Number == p.CurrentVersionNumber).Select(v => v.Appearance).FirstOrDefault()
+            select new ProjectListItemDto
             {
                 Id = p.Id,
                 Title = p.Title,
@@ -39,8 +42,11 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
                 CurrentVersionNumber = p.CurrentVersionNumber,
                 Revision = p.Revision,
                 CreatedAt = p.CreatedAt,
-                UpdatedAt = p.UpdatedAt
-            })
+                UpdatedAt = p.UpdatedAt,
+                StyleId = QueryExtensions.GetStyleId(appearance),
+                VariantId = QueryExtensions.GetVariantId(appearance)
+            };
+        return items
             .OrderByDescending(p => p.UpdatedAt)
             .ThenBy(p => p.Id)
             .ToPagedResponseAsync(query, cancellationToken);
@@ -50,7 +56,13 @@ public class ProjectRepository(AppDbContext context) : IProjectRepository
         Guid projectId, PageQuery page, CancellationToken cancellationToken) =>
         context.ProjectVersions
             .Where(v => v.ProjectId == projectId)
-            .Select(v => new ProjectVersionListItemDto { Number = v.Number, CreatedAt = v.CreatedAt })
+            .Select(v => new ProjectVersionListItemDto
+            {
+                Number = v.Number,
+                CreatedAt = v.CreatedAt,
+                StyleId = QueryExtensions.GetStyleId(v.Appearance),
+                VariantId = QueryExtensions.GetVariantId(v.Appearance)
+            })
             .OrderByDescending(v => v.Number)
             .ToPagedResponseAsync(page, cancellationToken);
 

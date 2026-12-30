@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Search, SlidersHorizontal } from "lucide-react";
 import {
   Action,
   api,
+  cache,
   claim,
   Data,
   date,
@@ -17,6 +18,11 @@ import {
 } from "./api";
 import { Card, Facts, plural } from "./Cards";
 import { Preview } from "./Create";
+import { lookName } from "./appearance";
+import type { Settings } from "./appearanceHistory";
+import { toSaved } from "./savedAppearance";
+import type { SaveLook } from "./Viewer";
+import type { Plan } from "./geometry";
 import { ReadyCards } from "./Ready";
 import { ProjectStack } from "./ProjectStack";
 import { DeleteProjects } from "./DeleteProjects";
@@ -90,6 +96,7 @@ export function Library({ page }: { page: string }) {
                   title={p.title}
                   facts={[
                     mode(p.mode),
+                    lookName(p),
                     "Версия " + p.currentVersionNumber,
                     date(p.updatedAt),
                   ]}
@@ -161,14 +168,13 @@ function Draft({ id, title, mine }: { id: string; title: string; mine: boolean }
       path={p ? "projects/" + id + "/versions/" + p.currentVersionNumber : ""}
       title={p?.title || title}
       badge="Черновик"
-      facts={["Сохранён в этом браузере"]}
+      facts={[lookName(p?.appearance), "Сохранён в этом браузере"]}
     >
       {mine && (
         <Action
           run={async () => {
             await claim(id);
-            notice("Проект перенесён");
-            go("project/" + id);
+            go("project/" + id, "Проект перенесён");
           }}
         >
           Перенести в аккаунт
@@ -239,6 +245,7 @@ function Offer({ l }: { l: any }) {
               l.bedrooms > 0 && plural(l.bedrooms, "спальня", "спальни", "спален"),
               l.hasGarage && "гараж",
               l.hasPool && "бассейн",
+              lookName(l),
             ]
           : []
       }
@@ -262,13 +269,33 @@ export function Project({ p }: { p: any }) {
   const [title, name] = useState(p.title),
     [version, set] = useState(p.currentVersionNumber);
   const path = "projects/" + p.id;
+  // После 409 здесь ревизия, которую человек увидел, загрузив свежую версию
+  const seen = useRef(0);
+  const saveLook = (plan: Plan): SaveLook => ({
+    label: "Сохранить оформление",
+    hint: `Сохранение создаст новую версию, версия № ${version} останется.`,
+    run: async (v: Settings) => {
+      const fresh = await api(path + "/appearance-versions", {
+        sourceVersionNumber: version,
+        revision: Math.max(p.revision, seen.current),
+        appearance: toSaved(plan, v),
+      });
+      notice("Оформление сохранено: версия № " + fresh.currentVersionNumber);
+      await cache.invalidateQueries();    // с новой версией страница откроется заново
+    },
+    refresh: async () => {
+      const fresh = await api(path);
+      seen.current = fresh.revision;
+      return { number: fresh.currentVersionNumber, plan: fresh.plan, appearance: fresh.appearance };
+    },
+  });
   return (
     <main className="page">
       <h1>{p.title}</h1>
       <div className="split">
         <section>
           <Data key={version} path={path + "/versions/" + version}>
-            {(v) => <Preview plan={v.plan} />}
+            {(v) => <Preview plan={v.plan} source={{ key: `project:${p.id}:${version}`, access: "local", saved: v.appearance }} save={saveLook(v.plan)} />}
           </Data>
         </section>
         <aside>
@@ -282,7 +309,7 @@ export function Project({ p }: { p: any }) {
                     key={v.number}
                     onClick={() => set(v.number)}
                   >
-                    № {v.number} · {date(v.createdAt)}
+                    {["№ " + v.number, date(v.createdAt), lookName(v)].filter(Boolean).join(" · ")}
                   </button>
                 ))}
               </div>
@@ -537,12 +564,13 @@ export function Listing({ l }: { l: any }) {
           l.bedrooms > 0 && plural(l.bedrooms, "спальня", "спальни", "спален"),
           l.hasGarage && "гараж",
           l.hasPool && "бассейн",
+          lookName(l),
         ]}
       />
       <div className="split">
         <section>
           {l.plan?.floors?.length ? (
-            <Preview plan={l.plan} />
+            <Preview plan={l.plan} source={{ key: `listing:${l.id}`, access: "read", saved: l.appearance }} />
           ) : (
             <p>План недоступен</p>
           )}

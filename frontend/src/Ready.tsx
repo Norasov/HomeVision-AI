@@ -1,7 +1,8 @@
 import { api, go, save, Action } from "./api";
 import { Card, Facts, plural } from "./Cards";
-import { initial, Preview, storeProject } from "./Create";
+import { ChosenLook, initial, Preview, storeProject, useLook } from "./Create";
 import { roomSize, type Plan } from "./geometry";
+import { toSaved } from "./savedAppearance";
 import list from "./ready.json";
 type Item = {
   id: string;
@@ -47,6 +48,7 @@ export function ReadyCards() {
 }
 export function Ready({ id }: { id?: string }) {
   const v = items.find((x) => x.id === id);
+  const look = useLook(id ?? "");
   if (!v)
     return (
       <main className="page">
@@ -66,14 +68,19 @@ export function Ready({ id }: { id?: string }) {
         (x: any) => JSON.stringify(x.plan) === JSON.stringify(plan),
       );
     if (same)
-      return storeProject({ runId: run.id, variantNumber: same.number, title });
-    // Генератор на сервере обновился: молча сохранить другой план нельзя.
+      return storeProject({
+        runId: run.id,
+        variantNumber: same.number,
+        title,
+        appearance: look.initial ? toSaved(plan, look.initial) : null,
+      });
+    // Генератор на сервере обновился: молча сохранить другой план или перенести на него фасад нельзя.
     if (!run.variants?.length)
       throw Error("Сервер не смог повторить эту планировку.");
     sessionStorage.setItem("run." + run.id, JSON.stringify(run));
     go(
       "result/" + run.id,
-      "Сервер построил новые варианты. Выберите подходящий.",
+      "Сервер построил новые варианты. Выберите подходящий" + (look.initial ? " и оформите его заново." : "."),
     );
   }
   return (
@@ -83,7 +90,8 @@ export function Ready({ id }: { id?: string }) {
       <Facts list={facts(v)} />
       <div className="split">
         <section>
-          <Preview plan={v.plan} />
+          <Preview plan={v.plan} source={{ key: `ready:${v.id}`, access: "local", initial: look.initial }} save={look.save} />
+          <ChosenLook plan={v.plan} look={look.initial} />
         </section>
         <aside>
           <p>{v.text}</p>

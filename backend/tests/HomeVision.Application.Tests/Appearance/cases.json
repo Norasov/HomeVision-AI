@@ -1,0 +1,54 @@
+{
+  "comment": "Контрольные сочетания для сервера (AppearanceCatalogTests) и сайта (frontend/tests/savedAppearance.test.mjs). field — поле, которое должно быть названо в ошибке, null — сочетание допустимо.",
+  "bases": {
+    "modern": {
+      "schemaVersion": 1, "catalogVersion": 1, "styleId": "modern", "variantId": "white", "appearanceSeed": 0,
+      "roofType": "flat", "roofMaterialId": "modern-white", "risePer1000": 0, "overhangMm": 450,
+      "wallMaterialId": "modern-white", "accentMaterialId": "modern-white", "baseMaterialId": "modern-white",
+      "frameId": "modern-white", "trimId": "modern-white", "entranceId": "modern-white", "lightingId": "bar",
+      "detailVariantId": "modern-white"
+    },
+    "barnhouse": {
+      "schemaVersion": 1, "catalogVersion": 1, "styleId": "barnhouse", "variantId": "larch", "appearanceSeed": 1,
+      "roofType": "gable", "roofMaterialId": "barnhouse-larch", "risePer1000": 500, "overhangMm": 100,
+      "wallMaterialId": "barnhouse-larch", "accentMaterialId": "barnhouse-larch", "baseMaterialId": "barnhouse-coal",
+      "frameId": "barnhouse-coal", "trimId": "barnhouse-coal", "entranceId": "barnhouse-larch", "lightingId": "bar",
+      "detailVariantId": "barnhouse-coal"
+    },
+    "legacy": {
+      "schemaVersion": 1, "catalogVersion": 1, "styleId": "legacy", "variantId": "original", "appearanceSeed": 0,
+      "roofType": "hip", "roofMaterialId": "original", "risePer1000": 400, "overhangMm": 300,
+      "wallMaterialId": "original", "accentMaterialId": "original", "baseMaterialId": "original",
+      "frameId": "original", "trimId": "original", "entranceId": "original", "lightingId": "original",
+      "detailVariantId": "original"
+    }
+  },
+  "cases": [
+    { "name": "Вариант каталога без правок", "base": "modern", "change": {}, "field": null },
+    { "name": "Барнхаус без правок", "base": "barnhouse", "change": {}, "field": null },
+    { "name": "Прежний фасад с новой крышей", "base": "legacy", "change": {}, "field": null },
+    { "name": "Крыша другого типа", "base": "modern", "change": { "roofType": "hip", "risePer1000": 400 }, "field": null },
+    { "name": "Крутая крыша без свеса", "base": "modern", "change": { "roofType": "gable", "risePer1000": 800, "overhangMm": 0 }, "field": null },
+    { "name": "Наибольшее зерно", "base": "modern", "change": { "appearanceSeed": 2147483647 }, "field": null },
+    { "name": "Неизвестная схема", "base": "modern", "change": { "schemaVersion": 2 }, "field": "schemaVersion" },
+    { "name": "Неизвестный каталог", "base": "modern", "change": { "catalogVersion": 2 }, "field": "catalogVersion" },
+    { "name": "Неизвестный стиль", "base": "modern", "change": { "styleId": "castle" }, "field": "styleId" },
+    { "name": "Вариант другого стиля", "base": "modern", "change": { "variantId": "red" }, "field": "variantId" },
+    { "name": "Отрицательное зерно", "base": "modern", "change": { "appearanceSeed": -1 }, "field": "appearanceSeed" },
+    { "name": "Неизвестная крыша", "base": "modern", "change": { "roofType": "dome" }, "field": "roofType" },
+    { "name": "Прежний фасад без крыши — это null, а не запись", "base": "legacy", "change": { "roofType": null, "risePer1000": null, "overhangMm": null }, "field": "roofType" },
+    { "name": "Плоская крыша с уклоном", "base": "modern", "change": { "risePer1000": 500 }, "field": "risePer1000" },
+    { "name": "Уклон не из списка", "base": "barnhouse", "change": { "risePer1000": 650 }, "field": "risePer1000" },
+    { "name": "Свес не из списка", "base": "modern", "change": { "overhangMm": 250 }, "field": "overhangMm" },
+    { "name": "Свес больше, чем у стиля", "base": "barnhouse", "change": { "overhangMm": 200 }, "field": "overhangMm" },
+    { "name": "Кровля другого варианта", "base": "modern", "change": { "roofMaterialId": "brick-red" }, "field": "roofMaterialId" },
+    { "name": "Ссылка вместо материала", "base": "modern", "change": { "wallMaterialId": "https://example.com/brick.png" }, "field": "wallMaterialId" },
+    { "name": "Акцент другого варианта", "base": "modern", "change": { "accentMaterialId": "barnhouse-larch" }, "field": "accentMaterialId" },
+    { "name": "Цоколь другого варианта", "base": "modern", "change": { "baseMaterialId": "barnhouse-coal" }, "field": "baseMaterialId" },
+    { "name": "Нет рам", "base": "modern", "change": { "frameId": null }, "field": "frameId" },
+    { "name": "Обрамление другого варианта", "base": "modern", "change": { "trimId": "modern-dark" }, "field": "trimId" },
+    { "name": "Вход другого варианта", "base": "modern", "change": { "entranceId": "classic-cream" }, "field": "entranceId" },
+    { "name": "Светильник другого стиля", "base": "modern", "change": { "lightingId": "lantern" }, "field": "lightingId" },
+    { "name": "Детали другого стиля", "base": "modern", "change": { "detailVariantId": "classic-cream" }, "field": "detailVariantId" }
+  ]
+}

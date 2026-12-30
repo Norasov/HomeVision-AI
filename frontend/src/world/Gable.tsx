@@ -4,6 +4,7 @@ import { bounds, type Plan } from "../geometry";
 import { Boxes, type Solid } from "./Boxes";
 import type { Materials } from "./materials";
 import { entrance } from "./site";
+import { gableProfile } from "../roof";
 const thick = 0.14;
 /**
  * Двускатная крыша с обшитыми рейкой фронтонами.
@@ -34,9 +35,7 @@ export function Gable({
   eaves?: number;
 }) {
   const metal = kit.get("dark", { color: "#3a332d", roughness: 0.55 });
-  const r = (d / 2) * slope,
-    a = Math.atan(slope),
-    wall = d / 2 / Math.cos(a),
+  const { rise: r, angle: a, length: wall } = gableProfile(d, slope),
     edge = wall + over,
     L = l + over * 2;
   const wedge = useMemo(() => {

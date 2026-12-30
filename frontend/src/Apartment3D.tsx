@@ -19,7 +19,9 @@ import {
 } from "react";
 import * as T from "three";
 import { notice } from "./api";
-import { savePhoto } from "./world/photo";
+import { materialsReady } from "./world/materials";
+import type { Capture } from "./AppearanceCompare";
+import { capturePhoto, savePhoto } from "./world/photo";
 import {
   blocked,
   bounds,
@@ -41,8 +43,12 @@ import {
   touches,
 } from "./layout";
 import type { Options } from "./Viewer";
+import { choicesFor } from "./appearance";
 import { Character } from "./world/Character";
+import { Facade } from "./world/Facade";
 import { HouseRoof } from "./world/Gable";
+import { Roof as DesignedRoof } from "./world/Roof";
+import type { RoofModel } from "./roof";
 import { Cladding, FacadeFloor, Roof, Site, Slab } from "./world/House";
 import { Interior } from "./world/Interior";
 import { lampLevel, lights, sunVector, useBaked, type Baked } from "./world/light";
@@ -57,6 +63,8 @@ import { doorstep, entrance, frontDoor, parking, planting, terraceSet, withYard 
 import { Sky } from "./world/Sky";
 import { Stairs, StairWell } from "./world/Stairs";
 type Props = {
+  capture?: Capture;
+  roofModel?: RoofModel;
   o: Options;
   plan: Plan;
   move: (p: Point) => void;
@@ -140,7 +148,9 @@ function Reflections({
   return null;
 }
 function World({
+  capture,
   plan: given,
+  roofModel,
   o,
   move,
   update,
@@ -149,6 +159,10 @@ function World({
 }: Props & { stick: Point; ready: () => void }) {
   const { camera, gl, setDpr, size } = useThree();
   const walk = o.view === 2;
+  const choice = o.appearance;
+  const finish = choice && choicesFor(given, choice.styleId).find(a => a.variantId === choice.variantId)?.look;
+  const roof = useMemo(() => o.roofType && { type: o.roofType, rise: o.rise ?? 500 }, [o.roofType, o.rise]);
+  const roofBounds = roofModel?.bounds;
   /** Входную дверь уже открывали: у квартиры с этого момента есть двор. */
   const [opened, open] = useState(false);
   const plan = useMemo(
@@ -186,7 +200,9 @@ function World({
         }),
       [f, H],
     ),
-    outdoor = useMemo(() => new Materials(), []);
+    // Облегчённые карты фасада: телефон в режиме «Авто», а также «Низкое» и «Среднее» качество.
+    lite = o.quality ? o.quality < 3 : phone,
+    outdoor = useMemo(() => new Materials(undefined, lite), [lite]);
   useEffect(() => () => kits.forEach((k) => k.dispose()), [kits]);
   useEffect(() => () => outdoor.dispose(), [outdoor]);
   const baked = useBaked(f, layouts, o.light, !walk, o.quality ? tier.fine : !phone);
@@ -279,6 +295,9 @@ function World({
   );
 
   // Камера макета: направление съёмки и расстояние, при котором всё помещается в кадр.
+  const series = capture?.series;
+  const framing = series?.bounds ?? roofBounds;
+  const angle = series?.angle ?? 0;
   const pose = useMemo(() => {
     const lens = 32,
       aspect = size.width / Math.max(1, size.height),
@@ -305,7 +324,7 @@ function World({
           (garage.y + garage.lengthMm / 2 - door.y) * door.dx
         : -1;
     const span = Math.hypot(b.w, b.h) / 1000;
-    const turn = full ? side - Math.sign(across) * 0.62 : 0.58,
+    const turn = full ? side - Math.sign(across) * 0.62 + angle * Math.PI / 2 : 0.58,
       tilt = full ? 0.17 : 0.78,
       radius = full && site ? span * (garage ? 1 : 0.8) * (phone ? 1.15 : 1) : span * (phone ? 0.59 : 0.51);
     // С гаражом кадр сдвигается к нему, чтобы машина тоже была видна.
@@ -315,7 +334,16 @@ function World({
       full ? (f.elevationMm ? ground : 0) + plan.floors.length * 0.55 : 0.2,
       T.MathUtils.lerp(mid.y, oz + (garage?.y ?? 0) + (garage?.lengthMm ?? 0) / 2, shift) / 1000,
     );
-    const distance = radius / Math.sin(narrow);
+    // Сфера вокруг дома с учётом сдвига кадра к гаражу и крайних точек кровли.
+    let fit = radius;
+    if (full && framing) {
+      const r = framing;
+      target.y = ground + r.top / 2000;
+      const dx = Math.max(target.x - r.west / 1000, r.east / 1000 - target.x);
+      const dz = Math.max(target.z - r.north / 1000, r.south / 1000 - target.z);
+      fit = Math.max(fit, Math.hypot(dx, dz, r.top / 2000) * 1.1);
+    }
+    const distance = fit / Math.sin(narrow);
     return {
       lens,
       target,
@@ -328,7 +356,7 @@ function World({
         .add(target),
       distance,
     };
-  }, [b, mid, full, site, plan, f, ground, size, phone, ox, oz]);
+  }, [b, mid, full, site, plan, f, ground, size, phone, ox, oz, framing, angle]);
   const flight = useRef<{
     t: number;
     from: T.Vector3;
@@ -360,9 +388,28 @@ function World({
     };
     fly(true);
   }, [camera, mid, pose, o.fly]);
+  const saved = useRef<T.PerspectiveCamera | null>(null);
   const spawnKey = useRef<unknown>(null);
   useEffect(() => {
     if (!walk) {
+      if (series || saved.current) {
+        flight.current = null;
+        fly(false);
+        const lens = camera as T.PerspectiveCamera;
+        if (series) {
+          saved.current ??= lens.clone();
+          lens.position.copy(pose.position);
+          lens.lookAt(pose.target);
+          lens.fov = pose.lens;
+        } else if (saved.current) {
+          lens.position.copy(saved.current.position);
+          lens.quaternion.copy(saved.current.quaternion);
+          lens.fov = saved.current.fov;
+          saved.current = null;
+        }
+        lens.updateProjectionMatrix();
+        return;
+      }
       depart();
       if (!flight.current) {
         camera.position.copy(pose.position);
@@ -620,6 +667,28 @@ function World({
     }),
     [],
   );
+  // Снимаем уже отрисованный кадр после обновления теней и загрузки карт.
+  const pending = useRef({ series, frames: 0 });
+  useFrame(() => {
+    const data = gl.domElement.dataset;
+    const changed = (name: string, value: string) => { if (data[name] !== value) data[name] = value; };
+    changed("quality", String(tiers.indexOf(tier) + 1));
+    changed("geometries", String(gl.info.memory.geometries));
+    changed("textures", String(gl.info.memory.textures));
+    changed("loaded", String(materialsReady()));
+    changed("variant", o.appearance?.variantId ?? "");
+    changed("frame", String(flying ? "moving" : "ready"));
+    if (!capture || !series) return;
+    if (pending.current.series !== series) pending.current = {series, frames:0};
+    if (!materialsReady() || flying) return;
+    if (++pending.current.frames !== 5) return;
+    capturePhoto(gl.domElement).then(blob=>{
+      const reader = new FileReader();
+      reader.onload = () => capture.finish(String(reader.result));
+      reader.onerror = () => capture.finish();
+      reader.readAsDataURL(blob);
+    }).catch(()=>capture.finish());
+  });
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05),
       lens = camera as T.PerspectiveCamera;
@@ -629,7 +698,7 @@ function World({
     q.n++;
     q.t += delta;
     if (q.t > 2.5) {
-      if (!o.quality && !flying && baked?.done && q.n / q.t < 24 && auto > 0)
+      if (!series && !shooting && !o.quality && !flying && baked?.done && q.n / q.t < 24 && auto > 0)
         setAuto(auto - 1);
       q.n = q.t = 0;
     }
@@ -778,7 +847,7 @@ function World({
       // Предел нужен для совсем тёмных комнат: иначе шум и отражения станут белыми.
       exposure = Math.min(5, (light.key[walk ? 0 : 1] * Math.PI) / (0.72 * level));
     }
-    gl.toneMappingExposure = T.MathUtils.damp(gl.toneMappingExposure, exposure, 3, dt);
+    gl.toneMappingExposure = series ? exposure : T.MathUtils.damp(gl.toneMappingExposure, exposure, 3, dt);
   }, -1);
 
   useEffect(() => {
@@ -793,9 +862,17 @@ function World({
       for (let i = 0; i < 12 && live; i++)
         await new Promise(requestAnimationFrame);
       if (!live) return;
-      await savePhoto(gl.domElement);
-      shoot(false);
-      busy = false;
+      try {
+        const start = performance.now();
+        while (!materialsReady() && live && performance.now()-start<20000) await new Promise(requestAnimationFrame);
+        if (!live || !materialsReady()) throw new Error();
+        await savePhoto(gl.domElement);
+      } catch {
+        notice("Снимок недоступен. Дождитесь загрузки материалов и повторите.");
+      } finally {
+        if (live) shoot(false);
+        busy = false;
+      }
     }
     window.addEventListener("photo", photo);
     return () => {
@@ -815,7 +892,13 @@ function World({
   // Солнце: карта теней охватывает только дом и ближний участок.
   const sun = useMemo(() => {
     const l = new T.DirectionalLight(new T.Color(...light.power), 1);
-    const span = Math.hypot(b.w, b.h) / 2000 + (site ? 5.5 : 5);
+    const r = roofBounds;
+    const reach = r ? Math.hypot(
+      Math.max(mid.x - r.west, r.east - mid.x),
+      Math.max(mid.y - r.north, r.south - mid.y),
+      Math.max(r.top - f.elevationMm, f.elevationMm),
+    ) / 1000 : 0;
+    const span = Math.max(Math.hypot(b.w, b.h) / 2000 + (site ? 5.5 : 5), reach + 1);
     l.position
       .copy(sunVector(light))
       .multiplyScalar(40)
@@ -835,7 +918,7 @@ function World({
     l.shadow.normalBias = 0.02;
     l.shadow.radius = o.light === 1 ? 2 : 3.2;
     return l;
-  }, [light, b, mid, site, tier.shadow, o.light]);
+  }, [light, b, mid, site, tier.shadow, o.light, roofBounds, f.elevationMm]);
   useEffect(() => () => sun.dispose(), [sun]);
 
   const lamp = light.lamps;
@@ -849,7 +932,7 @@ function World({
       {!walk && (
         <OrbitControls
           key={`${full}-${o.cameraReset}`}
-          enabled={!flying}
+          enabled={!flying && !series}
           target={pose.target}
           maxPolarAngle={site ? 1.5 : 1.42}
           minDistance={3}
@@ -870,7 +953,7 @@ function World({
           {f.rooms.map((r, i) => (
             <RoomShell key={r.id} r={r} f={f} kit={kits[i]} map={baked?.floor === f ? baked.maps[i] : undefined} ceiling={walk} />
           ))}
-          <Walls f={f} kit={outdoor} cut={!walk && o.cut} cap={!walk} mid={mid} />
+          <Walls f={f} kit={outdoor} cut={!walk && o.cut} cap={!walk} mid={mid} bare={!!finish} />
           {parts
             .filter((v) => v.kind !== "wall")
             .map((v) => {
@@ -900,6 +983,8 @@ function World({
                     mid={mid}
                     curtains
                     glow={light.power[0] * 0.035 + lamp * 0.05}
+                    look={v.external ? finish : undefined}
+                    outdoor={outdoor}
                   />
                 </NearSide>
               );
@@ -933,7 +1018,7 @@ function World({
           {plan.floors.map((v, i) =>
             full || i < o.level || (walk && i > o.level) ? (
               <group key={v.number} position-y={v.elevationMm / 1000}>
-                <FacadeFloor f={v} kit={outdoor} lamp={lamp} slab={
+                <FacadeFloor f={v} kit={outdoor} lamp={lamp} look={finish} slab={
                     plan.floors[i + 1]
                       ? (plan.floors[i + 1].elevationMm - v.elevationMm - v.heightMm) / 1000
                       : 0
@@ -945,24 +1030,34 @@ function World({
           )}
           {walk && plan.floors[o.level + 1] && (
             <group position-y={f.elevationMm / 1000}>
-              <Slab f={f} kit={outdoor} slab={rise - H} />
+              <Slab f={f} kit={outdoor} slab={rise - H} bare={!!finish} />
             </group>
           )}
           {(full || walk) && (
             <group position-y={plan.floors[plan.floors.length - 1].elevationMm / 1000}>
-              {given.site ? (
+              {roofModel ? (
+                <group position-y={plan.floors.at(-1)!.heightMm / 1000}>
+                  <DesignedRoof model={roofModel} kit={outdoor} look={finish}
+                    base={(plan.floors.at(-1)!.elevationMm + plan.floors.at(-1)!.heightMm) / 1000} />
+                </group>
+              ) : given.site ? (
                 <HouseRoof plan={plan} kit={outdoor} lamp={lamp} />
               ) : (
-                <Roof f={f} kit={outdoor} />
+                <Roof f={plan.floors[plan.floors.length - 1]} kit={outdoor} />
               )}
             </group>
           )}
           <Suspense fallback={null}>
-            <Cladding plan={plan} level={full || walk ? plan.floors.length - 1 : o.level} kit={outdoor} lamp={lamp} />
+            {finish ? (
+              <Facade plan={plan} look={finish} roof={roofModel} level={full || walk ? plan.floors.length - 1 : o.level}
+                kit={outdoor} lamp={lamp} cut={!full && !walk && o.cut} bright={tier.bloom} />
+            ) : (
+              <Cladding plan={plan} level={full || walk ? plan.floors.length - 1 : o.level} kit={outdoor} lamp={lamp} />
+            )}
           </Suspense>
           <group position={[ox / 1000, 0, oz / 1000]}>
             <Suspense fallback={null}>
-              <Site plan={plan} kit={outdoor} mode={o.light} walk={walk} />
+              <Site plan={plan} kit={outdoor} mode={o.light} walk={walk} look={finish} roof={roof} bright={tier.bloom} />
             </Suspense>
           </group>
         </group>

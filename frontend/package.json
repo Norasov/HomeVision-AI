@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5173 --strictPort",
     "lint": "oxlint src",
+    "catalog": "node tools/catalog.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:ui": "node tests/ui.mjs"
   },

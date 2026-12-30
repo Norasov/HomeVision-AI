@@ -5,7 +5,8 @@ export const base = (
 ).replace(/\/$/, "");
 export const cache = new QueryClient({
   defaultOptions: {
-    queries: { retry: false, staleTime: 30000, refetchOnWindowFocus: false },
+    // После обрыва сети страница не обновляется сама: свежая версия проекта закрыла бы открытый редактор
+    queries: { retry: false, staleTime: 30000, refetchOnWindowFocus: false, refetchOnReconnect: false },
   },
 });
 export const read = (k: string, fallback: any = null) => {
@@ -36,6 +37,14 @@ export function go(path: string, message?: string) {
 }
 export function notice(detail: string) {
   window.dispatchEvent(new CustomEvent("notice", { detail }));
+}
+/** Ошибка ответа. По status видно, что данные устарели (409). */
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }
 export async function request(
   path: string,
@@ -71,7 +80,8 @@ export async function request(
     .flat()
     .join(" ");
   if (!r.ok || !body?.success)
-    throw Error(
+    throw new ApiError(
+      r.status,
       [
         r.status === 409
           ? "Данные изменились. Обновите страницу."

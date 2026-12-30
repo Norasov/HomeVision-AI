@@ -14,7 +14,8 @@ export type Solid = [
  * Координаты текстуры — в метрах, поэтому узор не растягивается.
  * along — ось, вдоль которой идут волокна дерева.
  */
-export function boxGeometry(list: Solid[], along: "x" | "y" | "z" = "y") {
+type Alignment = "x" | "y" | "z" | "facade";
+export function boxGeometry(list: Solid[], along: Alignment = "y") {
   const position: number[] = [],
     normal: number[] = [],
     uv: number[] = [],
@@ -44,7 +45,11 @@ export function boxGeometry(list: Solid[], along: "x" | "y" | "z" = "y") {
           // Сдвиг узора у каждого ящика свой, чтобы доски не повторялись.
           const grain = "xyz".indexOf(along);
           const [s, t] = grain === u ? [p[v], p[u]] : [p[u], p[v]];
-          uv.push(s + n * 0.37, t + n * 0.61);
+          if (along === "facade" && axis !== 1) {
+            // Единые координаты кладки для простенков и перемычек.
+            const horizontal = axis === 0 ? 2 : 0;
+            uv.push(p[horizontal] + centre[horizontal], p[1] + cy);
+          } else uv.push(s + n * 0.37, t + n * 0.61);
         }
         index.push(
           ...(side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(
@@ -68,7 +73,7 @@ export function Boxes({
 }: {
   list: Solid[];
   m: T.Material;
-  along?: "x" | "y" | "z";
+  along?: Alignment;
   cast?: boolean;
 }) {
   const key = JSON.stringify(list);

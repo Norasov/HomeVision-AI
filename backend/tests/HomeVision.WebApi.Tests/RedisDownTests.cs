@@ -41,4 +41,8 @@ public class RedisDownTests(RedisDownFactory factory) : IClassFixture<RedisDownF
         Assert.Contains(factory.Logs.Entries, e => e.Level == LogLevel.Warning && e.Category.EndsWith("ListingCache"));
         Assert.DoesNotContain(factory.Logs.Entries, e => e.Level >= LogLevel.Error);
     }
+
+    // ПТ-77 без Redis
+    [Fact]
+    public Task Publish_ThenRepaintProject_ListingKeepsFirstLook() => ListingsControllerTests.CheckListingKeepsLookAsync(factory);
 }

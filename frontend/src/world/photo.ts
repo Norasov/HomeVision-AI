@@ -1,15 +1,17 @@
-import { notice } from "../api";
-/** Сохраняет готовый кадр с холста. Обработка изображения в нём уже есть. */
-export const savePhoto = (canvas: HTMLCanvasElement) =>
-  new Promise<void>((done) =>
+/** Снимаем только холст, без элементов управления. */
+export function capturePhoto(canvas: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((blob) => {
-      if (blob) {
-        const a = document.createElement("a");
-        a.download = "HomeVision.png";
-        a.href = URL.createObjectURL(blob);
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      } else notice("Браузер не смог сохранить снимок");
-      done();
+      if (blob) resolve(blob);
+      else reject(new Error("Не удалось получить кадр"));
     }, "image/png"),
   );
+}
+export async function savePhoto(canvas: HTMLCanvasElement) {
+  const blob = await capturePhoto(canvas);
+  const link = document.createElement("a");
+  link.download = "HomeVision.png";
+  link.href = URL.createObjectURL(blob);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

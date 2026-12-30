@@ -94,3 +94,23 @@ Geologica — @fontsource-variable/geologica, SIL Open Font License 1.1, лиц�
 ## Небо (public/hdri)
 
 Poly Haven, CC0: morning — qwantani_mid_morning_puresky, day — kloofendal_48d_partly_cloudy_puresky, evening — qwantani_sunset_puresky, night — qwantani_moonrise_puresky. У фоновых картинок утра и вечера горизонт сделан теплее.
+
+## Наружная отделка (public/textures/facade)
+
+Карты созданы для этого проекта скриптом [tools/facade-textures.mjs](tools/facade-textures.mjs), сторонних изображений в них нет, поэтому лицензия и указание автора не требуются. Повторить: `node tools/facade-textures.mjs`. Полный набор — 1024 точки (шероховатость 512), облегчённый в папке `facade/lite` — вдвое меньше. Он включается на телефоне и на качестве «Низкое» и «Среднее». Размер повтора и резервный цвет записаны в `recipes` файла src/world/materials.ts.
+
+| Файлы | Материал в коде | Что изображено | Повтор | Резервный цвет |
+| --- | --- | --- | --- | --- |
+| facade/brick, цвет brick_red | brickRed | Кирпич 250 × 77 мм со швом 10 мм, терракотовый | 2 м | #985745 |
+| facade/brick, цвет brick_gold | brickGold | Та же кладка, песочная | 2 м | #c49c66 |
+| facade/brick, цвет brick_brown | brickBrown | Та же кладка, коричневая | 2 м | #684e43 |
+| facade/siding | siding | Горизонтальный сайдинг, доска 150 мм | 2,4 м | #e5e5e5 |
+| facade/boards | boards | Вертикальная доска 133 мм с текстурой дерева | 2,4 м | #c7c7c7 |
+| facade/battens | battens | Доска 240 мм с нащельником 55 мм | 2,4 м | #d9d9d9 |
+| facade/stone | masonry | Камень рядами разной высоты | 2,4 м | #aca8a1 |
+| facade/concrete | concrete | Бетонные панели 1,2 × 1,2 м | 2,4 м | #c4c4c4 |
+| facade/tiles | tiles | Волнистая черепица 300 × 360 мм | 1,8 м | #adadad |
+| facade/shingle | shingle | Мягкая черепица, ряд 143 мм | 2 м | #bbbbbb |
+| facade/seam | seam | Фальцевая кровля, шаг 0,5 м | 2 м | #dadada |
+
+Серые карты окрашиваются цветом варианта, поэтому один файл служит нескольким палитрам. Штукатурка, гладкое дерево и мощение фасадов — уже описанные выше карты Poly Haven и ambientCG (CC0).

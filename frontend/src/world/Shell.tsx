@@ -12,25 +12,11 @@ import {
 import { outOf, swingOf, type Obstacle } from "../layout";
 import { Boxes, type Solid } from "./Boxes";
 import { finishOf, holesOf, type Baked } from "./light";
-import type { Materials } from "./materials";
+import { finish, type Materials } from "./materials";
+import type { Look } from "../appearance";
+import { skin } from "../facade";
+import { cutHoles, Surface } from "./surface";
 type Piece = ReturnType<typeof pieces>[number];
-/** Прямоугольники, которые остаются от стены после вычитания проёмов: [слева, справа, низ, верх]. */
-export function cutHoles(
-  length: number,
-  height: number,
-  holes: { from: number; to: number; low: number; high: number }[],
-) {
-  const out: [number, number, number, number][] = [];
-  let last = 0;
-  for (const h of holes) {
-    if (h.from > last) out.push([last, h.from, 0, height]);
-    if (h.low > 0) out.push([h.from, h.to, 0, h.low]);
-    if (h.high < height) out.push([h.from, h.to, h.high, height]);
-    last = h.to;
-  }
-  if (last < length) out.push([last, length, 0, height]);
-  return out;
-}
 /** Пока расчёта света нет, поверхность освещена ровно. Карта из одного пикселя нужна, чтобы шейдер не менялся. */
 export function evenLight([r, g, b]: number[]) {
   const t = new T.DataTexture(
@@ -45,43 +31,6 @@ export function evenLight([r, g, b]: number[]) {
   return t;
 }
 const plain = evenLight([0.9, 0.82, 0.7]);
-class Surface {
-  position: number[] = [];
-  normal: number[] = [];
-  uv: number[] = [];
-  light: number[] = [];
-  index: number[] = [];
-  quad(
-    corners: [number, number, number][],
-    n: number[],
-    uv: [number, number][],
-    light: [number, number][],
-  ) {
-    const i = this.position.length / 3;
-    corners.forEach((c, k) => {
-      this.position.push(...c);
-      this.normal.push(...n);
-      this.uv.push(...uv[k]);
-      this.light.push(...light[k]);
-    });
-    // Порядок вершин выбирается так, чтобы лицевая сторона совпала с нормалью.
-    const [a, b, c] = corners.map((p) => new T.Vector3(...p));
-    const front =
-      b.sub(a).cross(c.sub(a)).dot(new T.Vector3(...(n as [number, number, number]))) > 0;
-    this.index.push(
-      ...(front ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((k) => k + i),
-    );
-  }
-  build() {
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(this.position, 3));
-    g.setAttribute("normal", new T.Float32BufferAttribute(this.normal, 3));
-    g.setAttribute("uv", new T.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute("uv1", new T.Float32BufferAttribute(this.light, 2));
-    g.setIndex(this.index);
-    return g;
-  }
-}
 /** Стены, пол и потолок комнаты одной поверхностью по контуру: без щелей и наложений. */
 export function RoomShell({
   r,
@@ -267,6 +216,7 @@ export function RoomShell({
 }
 /** Тело стен: торцы, верхний срез и наружная сторона. Изнутри его закрывают поверхности комнат. */
 export function Walls({
+  bare = false,
   f,
   kit,
   cut,
@@ -277,6 +227,8 @@ export function Walls({
   kit: Materials;
   cut: boolean;
   cap: boolean;
+  /** Наружную отделку рисует Facade, здесь остаётся только тело стены. */
+  bare?: boolean;
   mid: Point;
 }) {
   const groups = useMemo(() => {
@@ -323,7 +275,7 @@ export function Walls({
     <NearSide key={key} side={key} cut={cut} mid={mid}>
       <Boxes
         list={g.solids}
-        m={key === "inner" ? kit.get("plaster") : kit.get("facade")}
+        m={kit.get(bare || key === "inner" ? "plaster" : "facade")}
       />
       {cap && <Boxes list={g.tops} m={kit.get("dark", { color: "#4a3f36" })} cast={false} />}
     </NearSide>
@@ -354,9 +306,11 @@ export function NearSide({
 }
 /** Окно или дверь в стене. Начало координат — середина проёма, ось Z — поперёк стены наружу. */
 export function Opening({
+  look,
   p,
   f,
   kit,
+  outdoor = kit,
   closed,
   spots,
   mid,
@@ -371,13 +325,24 @@ export function Opening({
   mid: Point;
   curtains: boolean;
   glow: number;
+  look?: Look;
+  /** Материалы улицы для наружной половины проёма. */
+  outdoor?: Materials;
 }) {
   const w = (p.horizontal ? p.w : p.d) / 1000,
     t = (p.horizontal ? p.d : p.w) / 1000,
     h = (p.high - p.low) / 1000;
   const out = outOf(p, mid);
   const angle = p.horizontal ? (out > 0 ? 0 : Math.PI) : (out * Math.PI) / 2;
-  const frame = kit.get("dark", { color: "#2b2622", roughness: 0.5 });
+  const frame = kit.get("dark", { color: look?.frame ?? "#2b2622", roughness: 0.5 });
+  // Рама стоит посередине стены. Комнатная половина откоса оштукатурена, наружная — в цвет обрамления.
+  const inside = look ? t / 2 + 0.065 : t,
+    outside = t - inside + skin / 1000;
+  const reveal = (depth: number, z: number): Solid[] => [
+    [0, h / 2 + 0.004, z, w, 0.01, depth],
+    [-w / 2 - 0.004, 0, z, 0.01, h, depth],
+    [w / 2 + 0.004, 0, z, 0.01, h, depth],
+  ];
   const body =
     p.kind === "window" ? (
       <>
@@ -389,6 +354,7 @@ export function Opening({
             [-w / 2 + 0.03, 0, 0.03, 0.06, h, 0.07],
             [w / 2 - 0.03, 0, 0.03, 0.06, h, 0.07],
             ...(w > 1.2 ? [[0, 0, 0.03, 0.05, h, 0.06] as Solid] : []),
+            ...lattice(w, h, look?.grid),
           ]}
         />
         <mesh position-z={0.03}>
@@ -399,12 +365,11 @@ export function Opening({
         <Boxes
           cast={false}
           m={kit.get("plaster")}
-          list={[
-            [0, h / 2 + 0.004, 0, w, 0.01, t],
-            [-w / 2 - 0.004, 0, 0, 0.01, h, t],
-            [w / 2 + 0.004, 0, 0, 0.01, h, t],
-          ]}
+          list={reveal(inside, (inside - t) / 2)}
         />
+        {look && (
+          <Boxes cast={false} m={finish(outdoor, look.trim)} along="facade" list={reveal(outside, (t + skin / 1000 - outside) / 2)} />
+        )}
         <Boxes
           m={kit.get("oak")}
           along="x"
@@ -419,7 +384,8 @@ export function Opening({
         )}
       </>
     ) : (
-      <Door p={p} f={f} w={w} h={h} t={t} kit={kit} closed={closed} spots={spots} out={out} />
+      <Door p={p} f={f} w={w} h={h} t={t} kit={kit} closed={closed} spots={spots} out={out}
+        leafFinish={look && finish(outdoor, look.door)} />
     );
   return (
     <group
@@ -430,7 +396,16 @@ export function Opening({
     </group>
   );
 }
+/** Раскладка окна: тонкие планки делят стекло на части. */
+function lattice(w: number, h: number, grid: [number, number] = [1, 1]): Solid[] {
+  const [cols, rows] = grid,
+    out: Solid[] = [];
+  for (let i = 1; i < cols; i++) out.push([-w / 2 + (i * w) / cols, 0, 0.03, 0.028, h - 0.1, 0.045]);
+  for (let i = 1; i < rows; i++) out.push([0, -h / 2 + (i * h) / rows, 0.03, w - 0.1, 0.028, 0.045]);
+  return out;
+}
 function Door({
+  leafFinish,
   p,
   f,
   w,
@@ -450,6 +425,8 @@ function Door({
   closed: boolean;
   spots: Obstacle[];
   out: number;
+  /** Отделка входной створки. По умолчанию орех. */
+  leafFinish?: T.Material;
 }) {
   const leaf = w - 0.08;
   const { side, swing } = useMemo(() => swingOf(p, f, spots, out), [p, f, spots, out]);
@@ -501,11 +478,11 @@ function Door({
       />
       <group ref={hinge} position={[side * (w / 2 - 0.04), 0, z]} rotation-y={first.current}>
         <Boxes
-          m={street ? kit.get("walnut") : kit.get("white", { color: "#e8dfd2", roughness: 0.5 })}
+          m={street ? (leafFinish ?? kit.get("walnut")) : kit.get("white", { color: "#e8dfd2", roughness: 0.5 })}
           list={[[(-side * leaf) / 2, -0.015, 0, leaf, h - 0.05, 0.042]]}
         />
         <Boxes
-          m={street ? kit.get("walnut") : kit.get("white", { color: "#ded4c5", roughness: 0.5 })}
+          m={street ? (leafFinish ?? kit.get("walnut")) : kit.get("white", { color: "#ded4c5", roughness: 0.5 })}
           cast={false}
           list={[-1, 1].flatMap((k) =>
             [-0.28, 0.02, 0.32].map(

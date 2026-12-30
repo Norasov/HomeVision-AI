@@ -17,9 +17,12 @@ import {
   Warehouse,
   Waves,
 } from "lucide-react";
-import { api, go, save, read, Action, useData, Data, session } from "./api";
+import { api, ApiError, cache, go, notice, save, read, Action, useData, Data, session } from "./api";
 import { MapView, SiteView } from "./PlanDrawing";
-import { Tabs, Viewer } from "./Viewer";
+import type { Settings, Source } from "./appearanceHistory";
+import { caption } from "./AppearanceCompare";
+import { toSaved, wrongField, type SavedAppearance } from "./savedAppearance";
+import { Tabs, Viewer, type SaveLook } from "./Viewer";
 import { Facts, plural } from "./Cards";
 import { VoiceButton } from "./VoiceButton";
 import { scoreReasons, type Score } from "./score";
@@ -976,7 +979,7 @@ export function Create({ project }: { project?: string }) {
     </main>
   );
 }
-export function Preview({ plan }: { plan: Plan }) {
+export function Preview({ plan, source, save }: { plan: Plan; source?: Source; save?: SaveLook }) {
   const [view, set] = useState(-1),
     [level, floor] = useState(0);
   const levels = [
@@ -985,6 +988,11 @@ export function Preview({ plan }: { plan: Plan }) {
   ];
   return (
     <>
+      {source?.saved && wrongField(source.saved) && (
+        <p className="alert" role="alert">
+          Оформление этого дома сделано в новой версии сайта. Показан прежний вид. План доступен, запись не изменится.
+        </p>
+      )}
       <div className="preview">
         {levels.length > 1 && (
           <div className="levels" role="group" aria-label="Этаж">
@@ -1007,7 +1015,8 @@ export function Preview({ plan }: { plan: Plan }) {
         <Tabs value={-1} select={set} />
       </div>
       {view >= 0 && (
-        <Viewer
+        <Viewer key={source?.key} source={source}
+          save={save}
           plan={plan}
           start={view}
           initialLevel={Math.max(0, level)}
@@ -1016,6 +1025,25 @@ export function Preview({ plan }: { plan: Plan }) {
       )}
     </>
   );
+}
+/** Выбор фасада до сохранения проекта: его помнит страница, а сервер получит вместе с планом. */
+export function useLook(name: string) {
+  const [looks, set] = useState<Record<string, Settings>>({});
+  return {
+    initial: looks[name] as Settings | undefined,
+    save: {
+      label: "Применить",
+      hint: "Выбор сохранится вместе с проектом.",
+      run: async (v: Settings) => {
+        set((all) => ({ ...all, [name]: v }));
+        notice("Оформление выбрано. Сохраните проект, чтобы его не потерять.");
+      },
+    },
+  };
+}
+export function ChosenLook({ plan, look }: { plan: Plan; look?: Settings }) {
+  if (!look || !toSaved(plan, look)) return null;
+  return <p role="status">Оформление: {caption(plan, look)}. Сохранится вместе с проектом.</p>;
 }
 /** Коротко о варианте: площадь комнат, спальни и санузлы. */
 function about(plan: Plan) {
@@ -1032,6 +1060,7 @@ export async function storeProject(payload: {
   runId: string;
   variantNumber: number;
   title: string;
+  appearance: SavedAppearance | null;
 }) {
   const r = await api("projects", payload);
   if (r.draftKey)
@@ -1065,6 +1094,7 @@ export function Result({ run, project }: { run: any; project?: string }) {
     [title, name] = useState("Моя планировка");
   const [compare, show] = useState(false);
   const v = run.variants[idx];
+  const look = useLook(String(idx));
   if (!v)
     return (
       <main className="page">
@@ -1073,9 +1103,19 @@ export function Result({ run, project }: { run: any; project?: string }) {
       </main>
     );
   async function keep(revision?: number) {
-    const payload = { runId: run.id, variantNumber: v.number };
+    const payload = {
+      runId: run.id,
+      variantNumber: v.number,
+      appearance: look.initial ? toSaved(v.plan, look.initial) : null,
+    };
     if (project) {
-      await api("projects/" + project + "/versions", { ...payload, revision });
+      try {
+        await api("projects/" + project + "/versions", { ...payload, revision });
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 409) throw e;
+        await cache.invalidateQueries();    // выбор на странице остаётся, обновляется только ревизия
+        throw Error("Проект успели изменить. Ваш выбор остался здесь: нажмите «Добавить версию» ещё раз.");
+      }
       go("project/" + project);
       return;
     }
@@ -1114,7 +1154,8 @@ export function Result({ run, project }: { run: any; project?: string }) {
       )}
       <div className="split">
         <section>
-          <Preview key={idx} plan={v.plan} />
+          <Preview key={idx} plan={v.plan} source={{ key: `run:${run.id}:${v.number}`, access: "local", initial: look.initial }} save={look.save} />
+          <ChosenLook plan={v.plan} look={look.initial} />
         </section>
         <aside>
           <div className="row">

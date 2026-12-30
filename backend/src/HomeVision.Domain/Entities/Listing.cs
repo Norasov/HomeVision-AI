@@ -26,6 +26,7 @@ public class Listing
     public string Currency { get; set; } = "";
     public ListingStatus Status { get; set; }
     public Plan Plan { get; set; } = null!;
+    public Appearance? Appearance { get; set; }
     public PlanMode Mode { get; set; }
     public decimal TotalAreaM2 { get; set; }
     public int WidthMm { get; set; }

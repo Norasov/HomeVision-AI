@@ -32,7 +32,22 @@ public class ListingCacheTests
         Assert.Equal(1, _loads);
         Assert.Equal((id, "Дом", ListingStatus.Hidden, 12.5m), (listing!.Id, listing.Title, listing.Status, listing.Price));
         Assert.Equal(7, Assert.Single(listing.Plan.Floors).Number);
-        Assert.NotNull(await _store.GetStringAsync($"listing:{id}"));
+        Assert.NotNull(await _store.GetStringAsync($"listing:v2:{id}"));
+    }
+
+    // После обновления сервера в Redis ещё лежат ответы без оформления
+    [Fact]
+    public async Task GetListing_EntryOfPreviousVersion_IsNotUsed()
+    {
+        // Arrange
+        var id = Guid.NewGuid();
+        await _store.SetStringAsync($"listing:{id}", "{\"Title\":\"Старая запись\"}");
+
+        // Act
+        var listing = await CreateCache(_store).GetListingAsync(id, () => LoadListingAsync(id, "Дом"), CancellationToken.None);
+
+        // Assert
+        Assert.Equal((1, "Дом"), (_loads, listing!.Title));
     }
 
     // Публикация, которой нет, не должна запомниться: её могут создать или вернуть

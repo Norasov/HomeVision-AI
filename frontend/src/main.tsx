@@ -36,7 +36,11 @@ function App() {
       clearTimeout(timer);
       timer = window.setTimeout(() => say(""), 6500);
     }
-    function navigate() {
+    function navigate(event: HashChangeEvent) {
+      if (!window.dispatchEvent(new Event("leaveViewer", { cancelable: true }))) {
+        history.replaceState(null, "", event.oldURL);
+        return;
+      }
       set(route());
       say("");
       toggle(false);

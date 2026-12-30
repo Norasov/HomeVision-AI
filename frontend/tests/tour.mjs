@@ -10,6 +10,10 @@ const browser = await chromium.launch({
   ],
 });
 const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const base = process.env.HOMEVISION_URL || "http://localhost:5173/";
+if (process.env.HOMEVISION_API) await p.route("**/api/v1/**", route => route.continue({
+  url: route.request().url().replace(/^https?:\/\/[^/]+/, process.env.HOMEVISION_API)
+}));
 const errors = [];
 p.on("pageerror", (e) => {
   errors.push(e.message);
@@ -21,7 +25,7 @@ p.on("console", (m) => {
 p.setDefaultTimeout(20000);
 const shot = async (name) => {
   await p.waitForTimeout(1450);
-  await p.screenshot({ path: "design/tour-" + name + ".jpg", quality: 91 });
+  await p.screenshot({ path: (process.env.SHOT_DIR || "design/") + "tour-" + name + ".jpg", quality: 91 });
   console.log(name);
 };
 const click = (s) => p.getByText(s, { exact: true }).first().click();
@@ -30,7 +34,7 @@ const ready = async () => {
   await p.locator(".renderLoading").waitFor({ state: "hidden" });
 };
 try {
-  await p.goto("http://localhost:5173/");
+  await p.goto(base);
   await click("3D-макет");
   await ready();
   await shot("model");
@@ -54,7 +58,7 @@ try {
   await p.keyboard.up("w");
   await shot("figure2");
   await click("Назад");
-  await p.goto("http://localhost:5173/#create");
+  await p.goto(base + "#create");
   await click("Дом");
   await click("Продолжить");
   await click("Продолжить");
@@ -66,6 +70,10 @@ try {
   await ready();
   await shot("ground");
   await click("Весь дом");
+  await click("Фасады");
+  await click("Крыша");
+  await p.getByLabel("Тип крыши", { exact: true }).selectOption("hip");
+  await click("Свернуть");
   await shot("complete");
   await click("В разрезе");
   await p.locator(".tools select").selectOption("1");

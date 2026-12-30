@@ -105,7 +105,18 @@ public class AccessRequestService(
             SourceListingId = listing.Id,
             CreatedAt = now,
             UpdatedAt = now,
-            Versions = [new ProjectVersion { Number = 1, Plan = listing.Plan, SchemaVersion = PlanDto.CurrentSchemaVersion, CreatedAt = now }]
+            Versions =
+            [
+                new ProjectVersion
+                {
+                    Number = 1,
+                    Plan = listing.Plan,
+                    Appearance = listing.Appearance,
+                    IsDerivedFromListing = true,
+                    SchemaVersion = PlanDto.CurrentSchemaVersion,
+                    CreatedAt = now
+                }
+            ]
         };
         projects.Add(project);
         await projects.TrySaveAsync(cancellationToken);

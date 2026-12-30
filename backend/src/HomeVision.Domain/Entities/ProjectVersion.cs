@@ -16,6 +16,13 @@ public class ProjectVersion
     public Brief? Brief { get; set; }
 
     public Plan Plan { get; set; } = null!;
+
+    /// <summary>Оформление дома снаружи. Пустое — прежний вид.</summary>
+    public Appearance? Appearance { get; set; }
+
+    /// <summary>План пришёл из чужой публикации. Такую версию и её перекрашенные копии публиковать нельзя.</summary>
+    public bool IsDerivedFromListing { get; set; }
+
     public int SchemaVersion { get; set; }
     public DateTime CreatedAt { get; set; }
 }

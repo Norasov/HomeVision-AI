@@ -28,6 +28,7 @@ public partial class AppDbContext(DbContextOptions<AppDbContext> options) : Iden
         configurationBuilder.Properties<Enum>().HaveConversion<string>();
         ConfigureJson<Plan>();
         ConfigureJson<Brief>();
+        ConfigureJson<Appearance>();
         ConfigureJson<GenerationSettings>();
         ConfigureJson<IReadOnlyList<Plan>>();
         ConfigureJson<IReadOnlyList<Conflict>>();

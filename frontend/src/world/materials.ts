@@ -1,23 +1,27 @@
 import * as T from "three";
-/** Готовые материалы: папка с картами цвета, нормалей и шероховатости и размер узора в метрах. */
-const recipes = {
+import type { Finish } from "../appearance.ts";
+/**
+ * Готовые материалы: файл с картами цвета, нормалей и шероховатости, размер узора в метрах, настройки
+ * и резервный цвет — среднее по карте. Им закрашена поверхность, пока карта не загрузилась или если её нет.
+ */
+export const recipes = {
   plaster: ["concrete/plaster", 2.4, { color: "#f6efe4", roughness: 0.95 }],
   ceiling: ["concrete/plaster", 2.4, { color: "#fbf8f2", roughness: 1 }],
-  facade: ["concrete/plaster", 2, { color: "#efe6d8", roughness: 1 }],
+  facade: ["concrete/plaster", 2, { color: "#efe6d8", roughness: 1 }, "#e8ded1"],
   floor: ["wood/floor", 2.2, { roughness: 0.82, normal: 0.65 }],
-  walnut: ["wood/walnut", 1.4, { color: "#b5a697", roughness: 0.62, normal: 0.35 }],
+  walnut: ["wood/walnut", 1.4, { color: "#b5a697", roughness: 0.62, normal: 0.35 }, "#a8886d"],
   oak: [
     "wood/walnut",
     1.4,
     { color: "#f6dfc4", roughness: 0.75, normal: 0.35 },
   ],
-  deck: ["wood/deck", 1.6, { color: "#d8b08c", roughness: 0.9 }],
+  deck: ["wood/deck", 1.6, { color: "#d8b08c", roughness: 0.9 }, "#987144"],
   linen: ["fabric/linen", 0.55, { color: "#efe6d8", roughness: 1 }],
   boucle: ["fabric/boucle", 0.7, { color: "#e9dcc9", roughness: 1 }],
   carpet: ["fabric/carpet", 1.2, { color: "#e9dfce", roughness: 1 }],
   leather: ["fabric/leather", 0.8, { roughness: 0.8 }],
-  stone: ["stone/travertine", 1.8, { roughness: 0.65, normal: 0.65 }],
-  darkStone: ["stone/travertine_dark", 1.8, { roughness: 0.6, normal: 0.5 }],
+  stone: ["stone/travertine", 1.8, { roughness: 0.65, normal: 0.65 }, "#ddcaaa"],
+  darkStone: ["stone/travertine_dark", 1.8, { roughness: 0.6, normal: 0.5 }, "#a19482"],
   tile: ["stone/tile_wall", 1.6, { roughness: 0.6 }],
   tileFloor: ["stone/tile_floor", 1.8, { roughness: 0.7 }],
   marble: ["marble/white", 1.5, { roughness: 0.35, normal: 0.2 }],
@@ -44,27 +48,58 @@ const recipes = {
     },
   ],
   asphalt: ["concrete/plaster", 1.5, { color: "#5d5955", roughness: 1 }],
+  // Наружная отделка. Карты строит tools/facade-textures.mjs, tone — отдельная карта цвета при общем рельефе.
+  brickRed: ["facade/brick", 2, { tone: "facade/brick_red", roughness: 1 }, "#985745"],
+  brickGold: ["facade/brick", 2, { tone: "facade/brick_gold", roughness: 1 }, "#c49c66"],
+  brickBrown: ["facade/brick", 2, { tone: "facade/brick_brown", roughness: 1 }, "#684e43"],
+  siding: ["facade/siding", 2.4, { roughness: 1 }, "#e5e5e5"],
+  boards: ["facade/boards", 2.4, { roughness: 1 }, "#c7c7c7"],
+  battens: ["facade/battens", 2.4, { roughness: 1 }, "#d9d9d9"],
+  masonry: ["facade/stone", 2.4, { roughness: 1 }, "#aca8a1"],
+  concrete: ["facade/concrete", 2.4, { roughness: 1 }, "#c4c4c4"],
+  tiles: ["facade/tiles", 1.8, { roughness: 1 }, "#adadad"],
+  shingle: ["facade/shingle", 2, { roughness: 1 }, "#bbbbbb"],
+  seam: ["facade/seam", 2, { roughness: 1 }, "#dadada"],
 } as const;
 export type Recipe = keyof typeof recipes;
 type Change = T.MeshStandardMaterialParameters & { normal?: number };
+type Settings = Change & { tone?: string };
 /** Одинаковые настройки дают один и тот же материал. */
 const keyOf = (change: Change) =>
   Object.entries(change)
     .map(([k, v]) => k + (v instanceof T.Texture ? v.uuid : JSON.stringify(v)))
     .join();
 
-const loader = new T.TextureLoader(),
+let loading = 0;
+export const materialsReady = () => loading === 0;
+const loaded = () => { loading--; };
+const loader = new T.ImageLoader(),
   textures = new Map<string, T.Texture>();
-function texture(file: string, size: number, colour = false) {
+/** До загрузки в текстуре один пиксель. При ошибке он и остаётся, поэтому стена не становится чёрной. */
+function texture(file: string, size: number, pixel: string, colour = false) {
   const key = file + size;
   let t = textures.get(key);
   if (!t) {
-    t = loader.load("/textures/" + file + ".webp");
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.repeat.setScalar(1 / size);
-    t.anisotropy = 8;
-    if (colour) t.colorSpace = T.SRGBColorSpace;
-    textures.set(key, t);
+    const canvas = document.createElement("canvas"),
+      ctx = canvas.getContext("2d")!;
+    canvas.width = canvas.height = 1;
+    ctx.fillStyle = pixel;
+    ctx.fillRect(0, 0, 1, 1);
+    const made = new T.Texture<HTMLCanvasElement | HTMLImageElement>(canvas);
+    made.wrapS = made.wrapT = T.RepeatWrapping;
+    made.repeat.setScalar(1 / size);
+    made.anisotropy = 8;
+    if (colour) made.colorSpace = T.SRGBColorSpace;
+    made.needsUpdate = true;
+    loading++;
+    loader.load("/textures/" + file + ".webp", (image) => {
+      // Размер картинки меняется, поэтому прежнее место в видеопамяти освобождается.
+      made.dispose();
+      made.image = image;
+      made.needsUpdate = true;
+      loaded();
+    }, undefined, loaded);
+    textures.set(key, (t = made));
   }
   return t;
 }
@@ -114,8 +149,12 @@ const pars = T.ShaderChunk.envmap_physical_pars_fragment.replace(
       #endif`,
     );
 
+/** Отделка из каталога стилей. */
+export const finish = (kit: Materials, { material, ...change }: Finish) => kit.get(material, change);
+
 /** Набор материалов одной комнаты или улицы. Одинаковые материалы создаются один раз. */
 export class Materials {
+  private lite: boolean;
   private made = new Map<string, T.MeshStandardMaterial>();
   private uniforms = {
     roomMin: { value: new T.Vector3() },
@@ -124,7 +163,12 @@ export class Materials {
     roomBox: { value: 0 },
   };
   private reflections: T.Texture | null = null;
-  constructor(box?: T.Box3) {
+  constructor(
+    box?: T.Box3,
+    /** Облегчённые карты фасада: вдвое меньше по каждой стороне. */
+    lite = false,
+  ) {
+    this.lite = lite;
     if (!box) return;
     this.uniforms.roomMin.value.copy(box.min);
     this.uniforms.roomMax.value.copy(box.max);
@@ -139,16 +183,18 @@ export class Materials {
     const key = name + keyOf(change);
     let m = this.made.get(key);
     if (!m) {
-      const [file, size, base] = recipes[name] as [string, number, Change];
+      const [file, size, base, spare = "#ffffff"] = recipes[name] as readonly [string, number, Settings, string?];
       const { normal = base.normal ?? 1, ...rest } = change;
-      const { normal: _, ...settings } = base;
+      const { normal: _, tone = file, ...settings } = base;
+      const map = (path: string, pixel: string, colour?: boolean) =>
+        texture(this.lite ? path.replace("facade/", "facade/lite/") : path, size, pixel, colour);
       m = new T.MeshStandardMaterial({ ...settings, ...rest });
       if (file) {
-        m.map = texture(file + "_color", size, true);
-        m.normalMap = texture(file + "_normal", size);
+        m.map = map(tone + "_color", spare, true);
+        m.normalMap = map(file + "_normal", "#8080ff");
         m.normalScale.setScalar(normal);
         // Трава всегда матовая: снятая с неё карта даёт блеск, и луг отражает небо.
-        if (!file.startsWith("grass")) m.roughnessMap = texture(file + "_rough", size);
+        if (!file.startsWith("grass")) m.roughnessMap = map(file + "_rough", "#ffffff");
       }
       this.keep(key, m);
     }

@@ -14,6 +14,10 @@ public class ListingCache(IDistributedCache cache, ILogger<ListingCache> logger)
     private const string TagsKey = "tags:all";
     private const string StampKey = "listings:stamp";
 
+    // v2: в ответах появилось оформление. Записи прежней версии не читаются и доживают свои 30 минут.
+    // При изменении ListingDto или ListingListItemDto увеличить номер
+    private const string Version = "v2";
+
     private static readonly DistributedCacheEntryOptions TagsTime = CreateOptions(absoluteMinutes: 30);
     private static readonly DistributedCacheEntryOptions ListingTime = CreateOptions(absoluteMinutes: 30, slidingMinutes: 2);
     private static readonly DistributedCacheEntryOptions PageTime = CreateOptions(absoluteMinutes: 10, slidingMinutes: 2);
@@ -42,7 +46,7 @@ public class ListingCache(IDistributedCache cache, ILogger<ListingCache> logger)
 
         // Метка прочитана раньше базы, поэтому устаревший ответ попадёт под старую метку и больше не прочитается
         var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(query)));
-        return await GetOrLoadAsync($"listings:{stamp ?? "0"}:{hash}", PageTime, load, cancellationToken);
+        return await GetOrLoadAsync($"listings:{Version}:{stamp ?? "0"}:{hash}", PageTime, load, cancellationToken);
     }
 
     public async Task InvalidateAsync(params IReadOnlyCollection<Guid> listingIds)
@@ -90,7 +94,7 @@ public class ListingCache(IDistributedCache cache, ILogger<ListingCache> logger)
         return value;
     }
 
-    private static string GetListingKey(Guid id) => $"listing:{id}";
+    private static string GetListingKey(Guid id) => $"listing:{Version}:{id}";
 
     private static DistributedCacheEntryOptions CreateOptions(int absoluteMinutes, int? slidingMinutes = null) => new()
     {

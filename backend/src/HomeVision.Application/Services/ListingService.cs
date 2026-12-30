@@ -38,15 +38,15 @@ public class ListingService(
         if (project is null || project.OwnerId != userId)
             return Fail(404, "Проект не найден.");
 
-        // Первая версия скопированного проекта — чужая работа, следующие человек создал сам
-        if (project.SourceListingId is not null && dto.VersionNumber == 1)
-            return Fail(400, "Это копия чужого проекта. Опубликовать можно только свою версию.");
-
         var version = await projects.FindVersionAsync(project.Id, dto.VersionNumber!.Value, cancellationToken);
         if (version is null)
             return Fail(404, "Версия не найдена.");
 
-        // Публикация хранит свою копию плана и не зависит от проекта
+        // Скопированный план остаётся чужой работой и в другом оформлении
+        if (version.IsDerivedFromListing)
+            return Fail(400, "Это копия чужого проекта. Опубликовать можно только свою версию.");
+
+        // Публикация хранит свою копию плана и оформления и не зависит от проекта
         var summary = PlanSummary.Create(version.Plan);
         var listing = new Listing
         {
@@ -54,6 +54,7 @@ public class ListingService(
             ProjectVersionId = version.Id,
             Status = ListingStatus.Published,
             Plan = version.Plan,
+            Appearance = version.Appearance,
             Mode = version.Plan.Mode,
             TotalAreaM2 = Math.Round(summary.TotalAreaMm2 / 1_000_000m, 2),
             WidthMm = summary.WidthMm,

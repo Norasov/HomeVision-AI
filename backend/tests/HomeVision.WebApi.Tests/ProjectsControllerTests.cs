@@ -184,6 +184,7 @@ public class ProjectsControllerTests(ProjectApiFactory factory) : IClassFixture<
     [InlineData("GET", "/versions")]
     [InlineData("GET", "/versions/1")]
     [InlineData("POST", "/versions")]
+    [InlineData("POST", "/appearance-versions")]
     public async Task AnyMethod_WrongKey_ReturnsNotFound(string method, string path)
     {
         // Arrange
@@ -191,6 +192,7 @@ public class ProjectsControllerTests(ProjectApiFactory factory) : IClassFixture<
         object? body = method switch
         {
             "PUT" => new { title = "Чужое имя", revision = 1 },
+            "POST" when path == "/appearance-versions" => new { sourceVersionNumber = 1, revision = 1, appearance = (object?)null },
             "POST" => new { runId = await GetRunIdAsync(), variantNumber = 1, revision = 1 },
             _ => null
         };

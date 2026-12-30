@@ -50,7 +50,9 @@ public class ListingRepository(AppDbContext context) : IListingRepository
                 HasGarage = listing.HasGarage,
                 HasPool = listing.HasPool,
                 CreatedAt = listing.CreatedAt,
-                Tags = listing.Tags.Select(t => t.Name).OrderBy(n => n).ToList()
+                Tags = listing.Tags.Select(t => t.Name).OrderBy(n => n).ToList(),
+                StyleId = QueryExtensions.GetStyleId(listing.Appearance),
+                VariantId = QueryExtensions.GetVariantId(listing.Appearance)
             };
         return items
             .OrderByDescending(l => l.CreatedAt)

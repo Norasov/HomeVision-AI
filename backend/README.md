@@ -140,6 +140,28 @@ sudo docker compose up -d --build
 sudo docker compose exec -T postgres pg_restore -U homevision -d homevision --clean --if-exists < ФАЙЛ.dump
 ```
 
+### Возврат на прежнюю версию после этапа 14
+
+Миграция `Appearance` только добавляет столбцы, поэтому прежний API работает с новой базой, а сохранённые виды остаются. Столбцы не удалять.
+
+Прежний API не знает, что перекрашенную копию нельзя публиковать, поэтому:
+
+1. Закрыть публикацию на время возврата. В `/etc/nginx/sites-available/homevision` внутри `server` добавить блок и выполнить `sudo nginx -t && sudo systemctl reload nginx`:
+
+   ```nginx
+   # ~*: API не различает большие и маленькие буквы и принимает косую черту в конце
+   location ~* ^/api/v1/listings/?$ {
+       limit_except GET { deny all; }
+       proxy_pass http://127.0.0.1:5000;
+   }
+   ```
+
+2. После возвращения новой версии пометить копии, созданные прежним API, и только затем убрать блок:
+
+   ```bash
+   sudo docker compose exec -T postgres psql -U homevision -d homevision -c "UPDATE project_versions v SET is_derived_from_listing = true FROM projects p WHERE p.id = v.project_id AND p.source_listing_id IS NOT NULL AND v.number = 1"
+   ```
+
 ## Где в коде показана каждая тема
 
 | № | Лекция | Где смотреть |
